@@ -930,7 +930,7 @@
 
         const sp = c.spriteId && world.registry.sprites[c.spriteId];
         if (sp) {
-          const mul = c.size >= 2 ? 1.5 : 1.0;
+          const mul = c.size >= 2 ? 2.1 : 1.45;
           ctx.drawImage(sp, px - (sp.width * mul * 0.5), py - sp.height * mul - lift, sp.width * mul, sp.height * mul);
         } else if (c.kind === 'dragon') {
           const wing = Math.round(Math.sin(c.wingPhase) * 5);

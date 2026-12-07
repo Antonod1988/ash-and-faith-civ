@@ -179,28 +179,30 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
           tickEvery: 0.2,
           code: `({
             onInit(api) {
-              const cities = api.getCities();
+              const cities = api.world.cities || [];
               api.state.saucers = [];
-              for (let i = 0; i < Math.min(6, Math.max(3, cities.length)); i++) {
-                const c = cities[i % Math.max(1, cities.length)] || { tx: 1500, ty: 600 };
+              const c0 = cities[0] || { tx: 1500, ty: 500 };
+              for (let i = 0; i < 5; i++) {
+                const c = i < 3 ? c0 : (cities[i % Math.max(1, cities.length)] || c0);
                 api.state.saucers.push({
-                  x: c.tx + (i - 2) * 14, y: c.ty - 10 + (i % 3) * 8,
-                  cx: c.tx, cy: c.ty, ang: i * 1.1, r: 10 + (i % 3) * 6,
-                  beam: 0.7, cityId: c.id
+                  x: c.tx + (i - 2) * 8, y: c.ty - 6 + (i % 2) * 5,
+                  cx: c.tx, cy: c.ty, ang: i * 1.25, r: 5 + (i % 3) * 4.5,
+                  beam: 0.85, t: i * 0.7
                 });
               }
-              api.actions.setBadge('ufo', '🛸', ${en ? "'UFO FLEET'" : "'ФЛОТ НЛО'"}, api.state.saucers.length + ${en ? "' saucers · ACK ACK!'" : "' тарелок'"}, '#7CFF4F');
+              api.actions.setBadge(${en ? "'🛸 UFO FLEET'" : "'🛸 ФЛОТ НЛО'"}, api.state.saucers.length + ${en ? "' saucers · ACK ACK!'" : "' тарелок'"}, '#7CFF4F');
             },
             onTick(api, dt) {
               const list = api.state.saucers || [];
               for (let i = 0; i < list.length; i++) {
                 const u = list[i];
-                u.ang += dt * 1.4;
+                u.t += dt;
+                u.ang += dt * 1.15;
                 u.x = u.cx + Math.cos(u.ang) * u.r;
-                u.y = u.cy + Math.sin(u.ang) * (u.r * 0.65);
-                u.beam = 0.45 + 0.55 * Math.abs(Math.sin(api.world.time * 3.5 + i));
-                if (Math.random() < dt * 0.35) {
-                  api.actions.spawnFx(u.x, u.y + 4, '#7CFF4F');
+                u.y = u.cy + Math.sin(u.ang) * (u.r * 0.6);
+                u.beam = 0.55 + 0.45 * Math.abs(Math.sin(u.t * 4.0));
+                if (Math.random() < dt * 1.2) {
+                  api.actions.spawnFx(u.x, u.y + 4.5, '#7CFF4F');
                 }
               }
             },
@@ -208,14 +210,18 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
               const list = api.state.saucers || [];
               for (let i = 0; i < list.length; i++) {
                 const u = list[i];
-                // Glowing neon-green tractor / plasma beam cone!
-                draw.circle(u.x, u.y + 5, 5 + u.beam * 3, 'rgba(110, 255, 70, 0.22)', '#7CFF4F', 1.6);
-                draw.line(u.x, u.y - 3, u.x - 3, u.y + 5, 'rgba(124, 255, 79, 0.75)', 2.4);
-                draw.line(u.x, u.y - 3, u.x + 3, u.y + 5, 'rgba(124, 255, 79, 0.75)', 2.4);
-                // Metallic flying saucer disc + glowing cyan dome!
-                draw.circle(u.x, u.y - 3, 4.4, '#b8c8dc', '#0b0e14', 1.8);
-                draw.circle(u.x, u.y - 4.4, 2.2, '#7ce8ff', '#ffffff', 1.0);
-                draw.text(u.x, u.y - 10, '🛸 UFO', '#7CFF4F', 10);
+                // Pulsing neon-green ground plasma impact ring!
+                draw.pulse(u.x, u.y + 5.0, 7.5, '#7CFF4F');
+                draw.circle(u.x, u.y + 5.0, 2.8 + u.beam * 1.4, '#7CFF4F', 'rgba(110, 255, 70, 0.28)', 2.2);
+                // Thick glowing Martian green tractor / plasma beams!
+                draw.beam(u.x, u.y - 2.0, u.x, u.y + 5.0, '#7CFF4F');
+                draw.beam(u.x - 1.4, u.y - 1.6, u.x - 2.6, u.y + 5.0, 'rgba(124, 255, 79, 0.85)');
+                draw.beam(u.x + 1.4, u.y - 1.6, u.x + 2.6, u.y + 5.0, 'rgba(124, 255, 79, 0.85)');
+                // Gleaming metallic flying saucer hull + neon rim + glowing cyan cockpit dome!
+                draw.circle(u.x, u.y - 2.2, 2.9, '#080b12', '#c8d8ec', 2.4);
+                draw.circle(u.x, u.y - 2.2, 2.2, '#7CFF4F', '#8ea6c2', 1.8);
+                draw.circle(u.x, u.y - 3.0, 1.25, '#ffffff', '#6be8ff', 1.2);
+                draw.text(u.x, u.y - 6.2, '🛸 UFO', '#7CFF4F', 12);
               }
             }
           })`,
