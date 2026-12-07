@@ -12,6 +12,21 @@
       id: 'offline', label: '⚡ Оффлайн ИИ-движок (0 ключей, мгновенно)',
       defaultModel: 'local-director-v6', defaultUrl: '', needsKey: false,
     },
+    puter: {
+      id: 'puter', label: '🟢 Free ChatGPT / GPT-4o в браузере (1 клик · 0 ключей · Puter)',
+      defaultModel: 'gpt-4o-mini',
+      altModels: ['gpt-4o-mini', 'gpt-4o', 'gpt-5-nano', 'claude-sonnet-4', 'gemini-2.5-flash'],
+      defaultUrl: '',
+      needsKey: false,
+      supportsOAuth: true,
+    },
+    chatgpt_codex: {
+      id: 'chatgpt_codex', label: '🔑 ChatGPT Plus/Pro · Local Codex OAuth (world_bridge.py)',
+      defaultModel: 'gpt-4o-mini',
+      altModels: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-5-mini'],
+      defaultUrl: 'http://127.0.0.1:8765',
+      needsKey: false,
+    },
     qwen: {
       id: 'qwen', label: '🟣 Qwen 4 Max / Token Plan · DashScope',
       defaultModel: 'qwen4-max-preview',
@@ -547,6 +562,59 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
       try { localStorage.setItem('ash_faith_v6_ai_hub', JSON.stringify(this.config)); } catch (_) {}
     }
 
+    // ---- 1-CLICK FREE BROWSER CHATGPT / GPT LOGIN VIA PUTER.JS (Zero API keys, works on GitHub Pages!) ----
+    async startPuterLogin(modelOverride) {
+      if (typeof window === 'undefined' || !window.puter || !window.puter.auth) {
+        throw new Error('Puter.js is still loading — please try again in 2 seconds');
+      }
+      if (!window.puter.auth.isSignedIn()) {
+        await window.puter.auth.signIn();
+      }
+      let user = null;
+      try { user = await window.puter.auth.getUser(); } catch (_) {}
+      const mdl = modelOverride || 'gpt-4o-mini';
+      this.saveConfig({
+        provider: 'puter',
+        model: mdl,
+        apiKey: '',
+        baseUrl: '',
+        useBridge: false,
+        system1Mode: this.system1Mode === 'local' ? 'hybrid' : (this.system1Mode || 'hybrid'),
+        councilMode: 'auto',
+      });
+      if (this.system1Mode === 'local') this.system1Mode = 'hybrid';
+      this.councilMode = 'auto';
+      return { ok: true, username: (user && user.username) || 'Puter User', model: mdl };
+    }
+
+    async callPuterDirect(cfg, promptText, summary, systemOverride) {
+      if (typeof window === 'undefined' || !window.puter || !window.puter.ai) {
+        throw new Error('Puter.js SDK not loaded');
+      }
+      const langHint = (CE.isEn && CE.isEn())
+        ? '\nIMPORTANT: Write ALL titles, names, descriptions, and chronicle entries in English!'
+        : '\nIMPORTANT: Write ALL titles, names, descriptions, and chronicle entries in Russian!';
+      const model = cfg.model || 'gpt-4o-mini';
+      const messages = [
+        { role: 'system', content: (systemOverride || DIRECTOR_SYSTEM_PROMPT) + (systemOverride ? '' : langHint) },
+        { role: 'user', content: systemOverride ? String(promptText) : `World state:\n${JSON.stringify(summary)}\n\nScenario request:\n${promptText}` },
+      ];
+      const raw = await window.puter.ai.chat(messages, { model });
+      let content = '';
+      if (typeof raw === 'string') {
+        content = raw;
+      } else if (raw && raw.message && typeof raw.message.content === 'string') {
+        content = raw.message.content;
+      } else if (raw && raw.message && Array.isArray(raw.message.content)) {
+        content = raw.message.content.map((p) => (typeof p === 'string' ? p : (p && p.text) || '')).join('');
+      } else if (raw && typeof raw.text === 'string') {
+        content = raw.text;
+      } else {
+        content = String(raw || '');
+      }
+      return { backend: `puter:${model}`, plan: extractJson(content) };
+    }
+
     // ---- 1-CLICK OPENROUTER OAUTH PKCE (Official browser login — zero manual key copy!) ----
     async startOpenRouterLogin() {
       const rand = new Uint8Array(32);
@@ -988,7 +1056,9 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
         }
 
         let data = null;
-        if (cfg.useBridge || cfg.provider === 'claude') {
+        if (cfg.provider === 'puter') {
+          data = await this.callPuterDirect(cfg, fullPrompt, summary);
+        } else if (cfg.useBridge || cfg.provider === 'claude' || cfg.provider === 'chatgpt_codex') {
           try {
             const resp = await fetch(`${this.bridgeUrl}/director`, {
               method: 'POST',
@@ -1114,7 +1184,11 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
       const compactQ = questions.slice(0, 12).map((q) => ({ id: q.id, choices: choicesByKind[q.kind] || ['economy'], q: q.prompt }));
       let parsed = null;
       let backend = `${cfg.provider}:${cfg.model}`;
-      if (cfg.provider === 'gemini') {
+      if (cfg.provider === 'puter') {
+        const res = await this.callPuterDirect(cfg, JSON.stringify(compactQ), { year: summary.year, civs: summary.civs.slice(0, 6) }, sys);
+        parsed = res.plan;
+        backend = res.backend;
+      } else if (cfg.provider === 'gemini') {
         const res = await this.callGeminiDirect(cfg, JSON.stringify(compactQ), { year: summary.year, civs: summary.civs.slice(0, 6) }, sys);
         parsed = res.plan;
         backend = res.backend;
@@ -1207,7 +1281,10 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
         const useKey = (councilMode === 'external' && this.externalCouncilKey) ? this.externalCouncilKey : cfg.apiKey;
 
         let data = null;
-        if (cfg.useBridge) {
+        if (useProv === 'puter') {
+          const councilSys = `You are the Tier-2 Global Council of Powers for ASH & FAITH v8. Output ONLY valid JSON: { "headline": "1 vivid sentence", "alliances": [{"name":"Alliance","members":["civ_id1","civ_id2"],"color":"#6be8ff"}], "joint_projects": [{"id":"orbital_station","name":"Project","icon":"🛰","members":["civ_id1","civ_id2"],"bonus":"bonus","color":"#7ce8ff"}], "sanctions": [], "diplomatic_quotes": [{"speaker":"Delegate","quote":"short quote"}] }`;
+          data = await this.callPuterDirect({ provider: 'puter', model: useModel }, `${councilSys}\n\nWorld:\n${JSON.stringify(summary)}\n\nAgenda:\n${agenda}`, summary, councilSys);
+        } else if (cfg.useBridge || useProv === 'chatgpt_codex') {
           const resp = await fetch(`${this.bridgeUrl}/council`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

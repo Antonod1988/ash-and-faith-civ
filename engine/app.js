@@ -1180,6 +1180,40 @@
       document.getElementById('ai-url').value = CE.PROVIDER_PRESETS.qwen.cnUrl;
     };
     document.getElementById('btn-openrouter-oauth').onclick = () => aiHub.startOpenRouterLogin();
+    const puterAiBtn = document.getElementById('btn-puter-login');
+    if (puterAiBtn) puterAiBtn.onclick = async () => {
+      const listEl = document.getElementById('local-models-list');
+      if (listEl) listEl.innerHTML = `<span style="font-size:10px;color:#7ce8ff">${L('Открываем 1-клик вход в Free GPT (Puter)...', 'Opening 1-click Free GPT sign-in (Puter)...')}</span>`;
+      try {
+        const res = await aiHub.startPuterLogin('gpt-4o-mini');
+        populateAiModal();
+        if (listEl) listEl.innerHTML = `<span style="font-size:10.5px;color:#8ef5a8">✅ ${L('Подключено!', 'Connected!')} <b>${res.username}</b> · Free <b>${res.model}</b> (0 API keys)</span>`;
+        syncHud();
+      } catch (err) {
+        if (listEl) listEl.innerHTML = `<span style="font-size:10px;color:#ffb4a6">⚠ ${err.message}</span>`;
+      }
+    };
+    const chatgptLocalBtn = document.getElementById('btn-chatgpt-local');
+    if (chatgptLocalBtn) chatgptLocalBtn.onclick = async () => {
+      const listEl = document.getElementById('local-models-list');
+      if (listEl) listEl.innerHTML = `<span style="font-size:10px;color:#7ce8ff">${L('Проверяем локальную сессию ChatGPT / Codex CLI на мосте...', 'Checking local ChatGPT / Codex CLI login via bridge...')}</span>`;
+      try {
+        const r = await fetch(`${aiHub.bridgeUrl}/local/chatgpt-auth`, { signal: AbortSignal.timeout(2500) });
+        if (!r.ok) throw new Error('Bridge unavailable');
+        const d = await r.json();
+        if (d.logged_in) {
+          document.getElementById('ai-provider').value = 'chatgpt_codex';
+          document.getElementById('ai-model').value = d.default_model || 'gpt-4o-mini';
+          document.getElementById('ai-url').value = aiHub.bridgeUrl;
+          document.getElementById('ai-use-bridge').checked = true;
+          if (listEl) listEl.innerHTML = `<span style="font-size:10.5px;color:#8ef5a8">✅ ${L('Найден локальный вход ChatGPT / Codex! Нажмите «Сохранить и подключить».', 'Local ChatGPT / Codex session found! Click "Save & Connect".')}</span>`;
+        } else {
+          if (listEl) listEl.innerHTML = `<span style="font-size:10px;color:#ffd68a">${L('Локальный вход Codex не найден. Запустите в терминале <code>codex login</code> (ChatGPT Plus/Pro) или нажмите зелёную кнопку «Войти в ChatGPT / GPT (0 ключей)» выше!', 'Local Codex login not found. Run <code>codex login</code> in terminal (ChatGPT Plus/Pro), or click the green "Sign in with ChatGPT / GPT (Free · 0 Keys)" button above!')}</span>`;
+        }
+      } catch (_) {
+        if (listEl) listEl.innerHTML = `<span style="font-size:10px;color:#ffd68a">${L('Локальный мост не запущен (GitHub Pages). Используйте зелёную кнопку <b>«Войти в ChatGPT / GPT (0 ключей)»</b> выше или запустите локально <code>python server/world_bridge.py</code>.', 'Local bridge not running (Web/GitHub Pages). Use the green <b>"Sign in with ChatGPT / GPT (Free · 0 Keys)"</b> button above, or run <code>python server/world_bridge.py</code> locally.')}</span>`;
+      }
+    };
     document.getElementById('btn-discover-local').onclick = async () => {
       const listEl = document.getElementById('local-models-list');
       listEl.innerHTML = '<span style="font-size:10px;color:#7ce8ff">Поиск Ollama / LM Studio...</span>';
@@ -1349,11 +1383,19 @@
       const provSel = document.getElementById('wlc-cloud-provider');
       const keyInp = document.getElementById('wlc-api-key');
       const decSel = document.getElementById('wlc-decision-mode');
-      if (provSel && ['openrouter', 'gemini', 'openai', 'custom'].includes(aiHub.config.provider)) {
+      if (provSel && ['puter', 'openrouter', 'gemini', 'openai', 'custom'].includes(aiHub.config.provider)) {
         provSel.value = aiHub.config.provider;
       }
       if (keyInp && aiHub.config.apiKey && !keyInp.value) keyInp.value = aiHub.config.apiKey;
       if (decSel && aiHub.system1Mode) decSel.value = aiHub.system1Mode;
+      const stEl = document.getElementById('wlc-cloud-status');
+      if (stEl) {
+        if (aiHub.config.provider === 'puter') {
+          stEl.textContent = en ? '✅ Connected: Free Browser GPT (gpt-4o-mini · 0 API keys)' : '✅ Подключено: Free Browser GPT (gpt-4o-mini · 0 ключей)';
+        } else if (aiHub.config.provider === 'openrouter' && aiHub.config.apiKey) {
+          stEl.textContent = en ? '✅ Connected: OpenRouter OAuth ready!' : '✅ Подключено: OpenRouter OAuth готов!';
+        }
+      }
     }
 
     const bWlcEn = document.getElementById('wlc-lang-en');
@@ -1363,6 +1405,23 @@
     document.querySelectorAll('[data-wlc-ai]').forEach((el) => {
       el.onclick = () => { wlcAiMode = el.getAttribute('data-wlc-ai'); renderWelcomeModal(); };
     });
+    const wlcPuterBtn = document.getElementById('wlc-btn-puter-login');
+    if (wlcPuterBtn) wlcPuterBtn.onclick = async () => {
+      const stEl = document.getElementById('wlc-cloud-status');
+      const en = CE.isEn && CE.isEn();
+      if (stEl) stEl.textContent = en ? '⏳ Opening 1-click Free GPT sign-in...' : '⏳ Открываем 1-клик вход в Free GPT...';
+      try {
+        const res = await aiHub.startPuterLogin('gpt-4o-mini');
+        const provSel = document.getElementById('wlc-cloud-provider');
+        if (provSel) provSel.value = 'puter';
+        if (stEl) stEl.textContent = en
+          ? `✅ Signed in as ${res.username} — Free GPT-4o-mini ready! Click "Launch Planet"!`
+          : `✅ Вход выполнен (${res.username}) — Free GPT-4o-mini готов! Жмите «Запустить Планету»!`;
+        syncHud();
+      } catch (err) {
+        if (stEl) stEl.textContent = `⚠ ${err.message}`;
+      }
+    };
     const wlcOrBtn = document.getElementById('wlc-btn-or-oauth');
     if (wlcOrBtn) wlcOrBtn.onclick = () => {
       try { localStorage.setItem('ash_faith_v8_welcomed', '1'); } catch (_) {}
@@ -1386,22 +1445,26 @@
         aiHub.system1Mode = 'local';
         aiHub.councilMode = 'local';
       } else if (wlcAiMode === 'cloud') {
-        const prov = (document.getElementById('wlc-cloud-provider') || {}).value || 'openrouter';
+        const prov = (document.getElementById('wlc-cloud-provider') || {}).value || 'puter';
         const key = ((document.getElementById('wlc-api-key') || {}).value || '').trim();
         const dec = (document.getElementById('wlc-decision-mode') || {}).value || 'hybrid';
-        const preset = CE.PROVIDER_PRESETS[prov] || CE.PROVIDER_PRESETS.openrouter;
+        const preset = CE.PROVIDER_PRESETS[prov] || CE.PROVIDER_PRESETS.puter;
         const model = prov === 'gemini' ? 'gemini-2.5-flash' : preset.defaultModel;
+        const hasAuth = prov === 'puter' || Boolean(key);
+        if (prov === 'puter' && window.puter && window.puter.auth && !window.puter.auth.isSignedIn()) {
+          aiHub.startPuterLogin('gpt-4o-mini').catch(() => {});
+        }
         aiHub.saveConfig({
-          provider: key ? prov : 'offline',
+          provider: hasAuth ? prov : 'offline',
           model,
           baseUrl: preset.defaultUrl || '',
-          apiKey: key,
+          apiKey: prov === 'puter' ? '' : key,
           useBridge: false,
-          system1Mode: key ? dec : 'local',
-          councilMode: key ? 'auto' : 'local',
+          system1Mode: hasAuth ? dec : 'local',
+          councilMode: hasAuth ? 'auto' : 'local',
         });
-        aiHub.system1Mode = key ? dec : 'local';
-        aiHub.councilMode = key ? 'auto' : 'local';
+        aiHub.system1Mode = hasAuth ? dec : 'local';
+        aiHub.councilMode = hasAuth ? 'auto' : 'local';
       } else {
         aiHub.saveConfig({ useBridge: true });
       }

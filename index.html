@@ -628,8 +628,8 @@
           <p id="wlc-ai-off-d">Встроенный System-1 (5 механик, 0.2мс) + локальный Режиссёр и Совет. Без ключей, работает сразу!</p>
         </div>
         <div class="ai-mode-card" data-wlc-ai="cloud">
-          <b id="wlc-ai-cld-t">🌐 Облачный ИИ в браузере (BYOK)</b>
-          <p id="wlc-ai-cld-d">OpenRouter (1 клик OAuth → Qwen/Claude/GPT/Gemini), Google Gemini API или OpenAI прямо из браузера!</p>
+          <b id="wlc-ai-cld-t">🌐 Облачный ИИ в браузере (1 клик · 0 ключей)</b>
+          <p id="wlc-ai-cld-d">Бесплатный вход в GPT / ChatGPT (0 ключей), OpenRouter OAuth, Google Gemini или OpenAI прямо в браузере!</p>
         </div>
         <div class="ai-mode-card" data-wlc-ai="local">
           <b id="wlc-ai-loc-t">🖥 Локальный мост / Ollama / Qwen</b>
@@ -642,9 +642,10 @@
           <div class="field-row" style="margin:0">
             <label id="wlc-prov-lbl">Облачный провайдер (работает в браузере без сервера):</label>
             <select id="wlc-cloud-provider">
-              <option value="openrouter">🌐 OpenRouter (Qwen / Claude / GPT / Gemini)</option>
+              <option value="puter">🟢 Free GPT / ChatGPT (1 клик · 0 API ключей · Puter)</option>
+              <option value="openrouter">🌐 OpenRouter (1 клик OAuth → GPT/Claude/Qwen/Gemini)</option>
               <option value="gemini">🔵 Google Gemini API (gemini-2.5-flash)</option>
-              <option value="openai">🟢 OpenAI API (gpt-4o-mini)</option>
+              <option value="openai">🟢 OpenAI API (gpt-4o-mini · по ключу)</option>
               <option value="custom">🔌 DeepSeek / Groq / Custom OpenAI URL</option>
             </select>
           </div>
@@ -658,9 +659,11 @@
           </div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;margin-top:7px;flex-wrap:wrap">
-          <input id="wlc-api-key" type="password" placeholder="Вставьте API ключ (хранится ТОЛЬКО в localStorage браузера)..." style="flex:1;min-width:220px;background:#0b0e17;border:1px solid var(--border);border-radius:5px;color:var(--text);padding:6px 8px;font-size:11px" />
+          <button id="wlc-btn-puter-login" type="button" class="btn-launch-big" style="padding:6px 12px;font-size:11px">🟢 Войти в ChatGPT / GPT (0 ключей)</button>
           <button id="wlc-btn-or-oauth" type="button" class="btn-ai" style="padding:6px 10px;font-size:11px">🌐 Войти через OpenRouter (1 клик)</button>
+          <input id="wlc-api-key" type="password" placeholder="Или вставьте свой API ключ (хранится ТОЛЬКО в localStorage)..." style="flex:1;min-width:200px;background:#0b0e17;border:1px solid var(--border);border-radius:5px;color:var(--text);padding:6px 8px;font-size:11px" />
         </div>
+        <div id="wlc-cloud-status" style="font-size:10.5px;color:#8ef5a8;margin-top:5px"></div>
       </div>
 
       <div id="wlc-local-box" class="welcome-cloud-box">
@@ -735,8 +738,10 @@
       </div>
 
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-        <button id="btn-discover-local" class="btn-pill">🔍 Найти локальные ИИ (Ollama / LM Studio)</button>
+        <button id="btn-puter-login" class="btn-launch-big" style="padding:4px 10px;font-size:11px">🟢 Войти в ChatGPT / GPT (0 ключей)</button>
         <button id="btn-openrouter-oauth" class="btn-ai">🌐 Войти через OpenRouter (1 клик OAuth)</button>
+        <button id="btn-chatgpt-local" class="btn-pill">🔑 Локальный ChatGPT / Codex Login</button>
+        <button id="btn-discover-local" class="btn-pill">🔍 Найти локальные ИИ (Ollama / LM Studio)</button>
         <button id="btn-qwen-intl" class="btn-pill">🟣 Qwen Intl URL</button>
         <button id="btn-qwen-cn" class="btn-pill">🟣 Qwen CN URL</button>
       </div>
@@ -809,6 +814,7 @@
     </div>
   </div>
 
+  <script src="https://js.puter.com/v2/" defer></script>
   <script src="engine/i18n.js"></script>
   <script src="engine/constants.js"></script>
   <script src="presets/earth-map.js"></script>

@@ -415,6 +415,13 @@ def eval_director(payload: dict, system_prompt_override: str = None) -> dict:
         url = base_url or "http://127.0.0.1:1234/v1/chat/completions"
         mdl = model or "local-model"
         headers = {"Content-Type": "application/json"}
+    elif provider == "chatgpt_codex":
+        key = _load_local_codex_key() or api_key or os.environ.get("OPENAI_API_KEY", "").strip()
+        if not key:
+            raise RuntimeError("Run `codex login` (ChatGPT Plus/Pro) or set OPENAI_API_KEY")
+        url = "https://api.openai.com/v1/chat/completions"
+        mdl = model or "gpt-4o-mini"
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
     elif provider == "openrouter":
         key = api_key or os.environ.get("OPENROUTER_API_KEY", "").strip()
         if not key:
@@ -456,6 +463,22 @@ def eval_director(payload: dict, system_prompt_override: str = None) -> dict:
     bucket = "council" if system_prompt_override is not None else "director"
     record_usage(bucket, f"{provider}:{mdl}", in_t, out_t, (time.time() - t0) * 1000)
     return {"backend": f"{provider}:{mdl}", "plan": extract_json(txt), "usage": {"in": in_t, "out": out_t}}
+
+
+def _load_local_codex_key() -> str:
+    """Safely read local Codex CLI / OpenAI token if user signed in via `codex login` (never printed/logged)."""
+    try:
+        auth_path = Path.home() / ".codex" / "auth.json"
+        if not auth_path.is_file():
+            return ""
+        data = json.loads(auth_path.read_text(encoding="utf-8", errors="ignore"))
+        k = (data.get("OPENAI_API_KEY") or "").strip()
+        if k:
+            return k
+        toks = data.get("tokens") or {}
+        return (toks.get("access_token") or "").strip()
+    except Exception:
+        return ""
 
 
 def discover_local_models() -> list:
@@ -536,6 +559,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "openrouter": bool(os.environ.get("OPENROUTER_API_KEY")),
                     "claude": bool(os.environ.get("ANTHROPIC_API_KEY")),
                 },
+            })
+        elif path == "/local/chatgpt-auth":
+            self._send_json(200, {
+                "logged_in": bool(_load_local_codex_key() or os.environ.get("OPENAI_API_KEY")),
+                "default_model": "gpt-4o-mini",
             })
         elif path == "/local/models":
             self._send_json(200, {"models": discover_local_models()})
