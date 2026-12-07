@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASH &amp; FAITH v8: PLANET ENGINE · 3D WebGL2 Globe, Giant Earth, SimCity, Rail &amp; Live AI JS Mechanics</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌍</text></svg>" />
+  <style>
+    :root {
+      --bg: #080b12;
+      --panel: #10141f;
+      --panel-2: #161b2a;
+      --border: #242c42;
+      --text: #e6ebf5;
+      --muted: #8e98b3;
+      --gold: #f5cf6e;
+      --cyan: #6be8ff;
+      --pink: #ff9ec7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    /* Compact 2-Row Top Toolbar */
+    .topbar {
+      background: var(--panel); border-bottom: 1px solid var(--border);
+      padding: 4px 9px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;
+    }
+    .top-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: baseline; gap: 5px; margin-right: 3px; }
+    .brand h1 { margin: 0; font-size: 13.5px; letter-spacing: 0.5px; color: var(--gold); }
+    .brand span { font-size: 10px; color: var(--cyan); }
+
+    .tab-strip {
+      display: flex; gap: 2px; background: #0a0d15; border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px;
+    }
+    .tab-btn {
+      padding: 3px 8px; font-size: 10.5px; border-radius: 4px; color: var(--muted);
+      border: 1px solid transparent; background: transparent; cursor: pointer; font-weight: 600;
+    }
+    .tab-btn.active { background: rgba(245, 207, 110, 0.16); color: #ffe69e; border-color: rgba(245, 207, 110, 0.55); }
+
+    .quick-right { margin-left: auto; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .year-badge {
+      font-size: 10.5px; font-weight: 700; color: #ffe38a;
+      background: rgba(245, 207, 110, 0.12); border: 1px solid rgba(245, 207, 110, 0.35);
+      border-radius: 5px; padding: 2px 6px; font-variant-numeric: tabular-nums;
+    }
+
+    .toolbar-group {
+      display: flex; align-items: center; gap: 2px;
+      background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px 4px; flex-wrap: wrap;
+    }
+    .tool-pane { display: none; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .tool-pane.active { display: flex; }
+    .g-lbl { font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); padding: 0 3px; user-select: none; }
+
+    button {
+      background: transparent; color: var(--text); border: 1px solid transparent;
+      border-radius: 4px; padding: 3px 6px; font-size: 10.5px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: rgba(255,255,255,0.08); }
+    button.active { background: rgba(245, 207, 110, 0.22); border-color: rgba(245, 207, 110, 0.8); color: #ffe69e; }
+    button.btn-terra.active { background: rgba(126, 217, 139, 0.2); border-color: #7ed98b; color: #c7f7ce; }
+    button.btn-cyan.active { background: rgba(107, 232, 255, 0.2); border-color: #6be8ff; color: #d4f8ff; }
+    button.btn-danger.active { background: rgba(255, 107, 66, 0.24); border-color: #ff6b42; color: #ffc3b0; }
+    button.btn-necro.active { background: rgba(204, 146, 255, 0.24); border-color: #cc92ff; color: #ebd6ff; }
+    button.btn-pill { border: 1px solid var(--border); background: rgba(255,255,255,0.04); }
+    button.btn-ai { border: 1px solid rgba(196, 138, 255, 0.6); background: rgba(196, 138, 255, 0.15); color: #ebd6ff; }
+
+    .main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 372px; }
+    .world-pane { position: relative; display: flex; flex-direction: column; min-height: 0; background: #030711; }
+    .stage-wrap { position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; background: radial-gradient(circle at 50% 45%, #0c1930 0%, #040710 72%, #020308 100%); }
+    #globe-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+    #world-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+    #world-canvas.surface-mode { cursor: crosshair; }
+    .globe-hud-pill {
+      position: absolute; left: 10px; top: 10px; z-index: 6;
+      display: flex; gap: 5px; align-items: center;
+      background: rgba(8, 12, 22, 0.82); border: 1px solid rgba(107, 232, 255, 0.35);
+      border-radius: 7px; padding: 4px 8px; font-size: 10.5px; color: #dce8ff;
+      backdrop-filter: blur(6px);
+    }
+    .city-inspector {
+      background: linear-gradient(155deg, rgba(107, 232, 255, 0.12), rgba(245, 207, 110, 0.08));
+      border: 1px solid rgba(107, 232, 255, 0.45);
+      border-radius: 7px; padding: 7px 8px; font-size: 10.5px; display: none;
+    }
+    .era-bar { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+    .era-chip {
+      padding: 4px 8px; font-size: 10.5px; border-radius: 5px;
+      border: 1px solid var(--border); background: #0d1220; color: var(--muted); cursor: pointer;
+    }
+    .era-chip.active { border-color: var(--gold); background: rgba(245, 207, 110, 0.18); color: #ffe899; }
+
+    /* Vertical Floating Live News Feed (Вестник — clickable jump-to-event!) */
+    .news-panel {
+      position: absolute; bottom: 10px; left: 10px; z-index: 12;
+      width: min(365px, 44vw); max-height: 235px;
+      display: flex; flex-direction: column;
+      background: rgba(9, 13, 24, 0.91); border: 1px solid #30426b; border-radius: 9px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); backdrop-filter: blur(6px);
+      overflow: hidden; font-size: 10.5px;
+    }
+    .news-panel.collapsed { max-height: 28px; }
+    .news-panel.collapsed .news-list { display: none; }
+    .news-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      height: 28px; flex-shrink: 0; padding: 0 8px;
+      background: linear-gradient(135deg, #162a4f, #1e3b70); border-bottom: 1px solid #314a7a;
+      user-select: none;
+    }
+    .news-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10px; font-weight: 800; letter-spacing: 0.4px; color: #ffe899;
+    }
+    .news-head.urgent {
+      background: linear-gradient(135deg, #7d1720, #c43140);
+      animation: tickerPulse 1.3s ease-in-out infinite;
+    }
+    .news-head.urgent .news-badge { color: #fff; }
+    @keyframes tickerPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.28); } }
+    .news-list {
+      overflow-y: auto; display: flex; flex-direction: column; gap: 3px;
+      padding: 5px 6px; max-height: 205px;
+    }
+    .news-item {
+      display: flex; align-items: flex-start; gap: 6px; cursor: pointer;
+      color: #e4ebf8; padding: 4px 6px; border-radius: 5px;
+      background: rgba(20, 28, 48, 0.68); border: 1px solid rgba(56, 74, 112, 0.35);
+      line-height: 1.3; transition: background 0.14s, border-color 0.14s;
+    }
+    .news-item:hover { background: rgba(42, 74, 128, 0.58); border-color: rgba(107, 232, 255, 0.72); color: #fff; }
+    .news-item.is-urgent { border-left: 3px solid #ff5263; background: rgba(66, 18, 28, 0.52); }
+    .news-body { flex: 1; min-width: 0; }
+    .news-meta { display: flex; align-items: center; gap: 5px; margin-bottom: 1.5px; }
+    .news-yr { font-size: 9px; color: #8c98b5; font-variant-numeric: tabular-nums; }
+    .news-pin { flex-shrink: 0; font-size: 10px; color: #7ce8ff; opacity: 0.9; padding-top: 1px; }
+    .news-cat {
+      font-size: 8px; font-weight: 800; padding: 1px 4px; border-radius: 3px;
+      text-transform: uppercase; letter-spacing: 0.3px;
+    }
+    .cat-politics { background: rgba(196, 138, 255, 0.24); color: #e2c4ff; border: 1px solid rgba(196, 138, 255, 0.5); }
+    .cat-geo      { background: rgba(255, 94, 108, 0.24); color: #ffb3ba; border: 1px solid rgba(255, 94, 108, 0.55); }
+    .cat-economy  { background: rgba(245, 207, 110, 0.22); color: #ffe69e; border: 1px solid rgba(245, 207, 110, 0.5); }
+    .cat-weather  { background: rgba(107, 232, 255, 0.22); color: #bdf2ff; border: 1px solid rgba(107, 232, 255, 0.5); }
+    .cat-science  { background: rgba(94, 232, 212, 0.22); color: #b8fff3; border: 1px solid rgba(94, 232, 212, 0.55); }
+    .cat-world    { background: rgba(126, 217, 139, 0.2); color: #bcf5c4; border: 1px solid rgba(126, 217, 139, 0.45); }
+    .miro-bar {
+      background: var(--panel); border-top: 1px solid var(--border);
+      padding: 4px 9px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    .miro-lbl { font-size: 10.5px; font-weight: 700; color: #c99eff; }
+    .miro-btn {
+      font-size: 10px; padding: 2.5px 6px;
+      background: rgba(201, 158, 255, 0.1); border: 1px solid rgba(201, 158, 255, 0.28); color: #e4d1ff;
+    }
+    #miro-form { display: flex; gap: 4px; margin-left: auto; }
+    #miro-input {
+      background: #0b0e17; border: 1px solid var(--border); border-radius: 4px;
+      color: var(--text); padding: 3px 6px; font-size: 10.5px; width: 185px;
+    }
+    .cam-hint { font-size: 9.5px; color: var(--muted); }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--panel); border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 7px 9px; gap: 7px;
+    }
+    .box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; padding: 7px 8px; }
+    .box-title {
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+      color: var(--muted); margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; gap: 4px;
+    }
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; font-size: 10px; color: var(--muted); }
+    .stats-grid b { color: var(--text); }
+
+    /* AI Director Box */
+    .director-box {
+      background: linear-gradient(155deg, rgba(255, 118, 178, 0.11), rgba(110, 130, 255, 0.08));
+      border: 1px solid rgba(255, 140, 194, 0.42);
+    }
+    .dir-form { display: flex; gap: 4px; margin-bottom: 4px; }
+    .dir-in {
+      flex: 1; background: #0b0e17; border: 1px solid var(--border); border-radius: 4px;
+      color: var(--text); padding: 4px 6px; font-size: 10.5px;
+    }
+    .dir-go { background: rgba(255, 128, 184, 0.24); border: 1px solid rgba(255, 140, 194, 0.65); color: #ffe0ee; }
+    .dir-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 4px; }
+    .dir-chip { font-size: 9.5px; padding: 2px 5px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: #dce2f2; }
+    .dir-status { font-size: 10px; color: #dac8f2; line-height: 1.3; }
+    .asset-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .asset-pill {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px;
+      background: rgba(107, 232, 255, 0.1); border: 1px solid rgba(107, 232, 255, 0.35);
+      border-radius: 4px; padding: 1px 5px; color: #c7f6ff;
+    }
+    .asset-pill canvas { image-rendering: pixelated; }
+
+    /* Dwarf Fortress + Family Mind Tab */
+    .mind-box {
+      background: linear-gradient(160deg, rgba(245, 207, 110, 0.12), rgba(107, 232, 212, 0.06));
+      border: 1px solid rgba(245, 207, 110, 0.5);
+      border-radius: 7px; padding: 7px 8px; font-size: 10.5px; display: none;
+    }
+    .mind-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+    .mind-name { font-weight: 700; color: var(--gold); font-size: 11.5px; }
+    .need-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; margin: 5px 0; }
+    .need-row { font-size: 9.5px; color: #cfd6e8; }
+    .need-track { height: 4px; background: #0a0c12; border-radius: 2px; overflow: hidden; margin-top: 1px; }
+    .need-fill { height: 100%; border-radius: 2px; }
+    .trait-row { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0; }
+    .trait-pill { font-size: 9px; border-radius: 999px; padding: 1px 5px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.18); }
+    .mind-thought { background: rgba(8,10,16,0.68); border-left: 2px solid var(--cyan); padding: 3px 6px; border-radius: 3px; font-size: 10px; margin: 4px 0; }
+    .mind-acts { display: flex; flex-wrap: wrap; gap: 3px; }
+    .mind-btn { font-size: 9.5px; padding: 2px 5px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
+
+    /* Civ Cards */
+    .civ-card {
+      background: #101420; border: 1px solid #22283b; border-radius: 6px;
+      padding: 6px 7px; margin-bottom: 5px; cursor: pointer;
+    }
+    .civ-card:hover { border-color: #485478; }
+    .civ-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-bottom: 2px; gap: 4px; }
+    .pill { font-size: 9px; border-radius: 999px; padding: 1px 5px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); }
+    .pill-war { background: rgba(255, 82, 66, 0.22); border-color: #ff5c47; color: #ffb3a8; }
+    .civ-row { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--muted); margin-bottom: 2px; }
+    .tech-bar { display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: var(--cyan); margin: 3px 0; }
+    .tech-track { flex: 1; height: 4px; background: #0a0c12; border-radius: 2px; overflow: hidden; }
+    .tech-fill { height: 100%; background: linear-gradient(90deg, #6be8ff, #ffe38a); }
+    .pressure-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+    .p-tag { font-size: 8.5px; padding: 1px 4px; border-radius: 3px; background: rgba(255, 92, 71, 0.16); color: #ffb4a6; border: 1px solid rgba(255, 92, 71, 0.4); }
+    .p-tag.ok { background: rgba(126, 217, 139, 0.12); color: #a8ebaf; border-color: rgba(126, 217, 139, 0.35); }
+
+    .chron-list { display: flex; flex-direction: column; gap: 2.5px; max-height: 155px; overflow-y: auto; font-size: 10px; line-height: 1.3; }
+    .chron-item { display: flex; gap: 5px; }
+    .stamp { color: #67708a; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+
+    /* Clean Modals (World Setting Selector, AI Hub, Tech Tree) */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 6, 12, 0.78);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel); border: 1px solid #354161; border-radius: 10px;
+      width: min(760px, 95vw); max-height: 86vh; overflow-y: auto; padding: 14px 16px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .modal-head h2 { margin: 0; font-size: 15px; color: var(--gold); }
+    .pack-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .pack-card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; cursor: pointer;
+    }
+    .pack-card:hover, .pack-card.active { border-color: var(--gold); background: rgba(245, 207, 110, 0.08); }
+    .pack-card h3 { margin: 0 0 4px 0; font-size: 13px; color: var(--text); }
+    .pack-card p { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.35; }
+    .field-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 11px; color: var(--muted); }
+    .field-row input, .field-row select {
+      background: #0b0e17; border: 1px solid var(--border); border-radius: 5px; color: var(--text); padding: 6px 8px; font-size: 11.5px;
+    }
+    .tech-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .tech-col h4 { margin: 0 0 6px 0; font-size: 11px; text-transform: uppercase; color: var(--cyan); }
+    .tech-node {
+      background: #0e1320; border: 1px solid var(--border); border-radius: 6px; padding: 6px; margin-bottom: 5px; font-size: 10.5px;
+    }
+    .tech-node.done { border-color: #7ed98b; background: rgba(126, 217, 139, 0.1); }
+    .tech-node.ai { border-color: #ff9ec7; background: rgba(255, 158, 199, 0.1); }
+  </style>
+</head>
+<body>
+  <nav class="topbar">
+    <div class="top-row">
+      <div class="brand">
+        <h1>ASH &amp; FAITH v8</h1>
+        <span id="setting-label">🌍 Земля · 3072×1536</span>
+      </div>
+
+      <div class="tab-strip">
+        <button class="tab-btn active" data-tab="terrain">⛰ Планета и Физика</button>
+        <button class="tab-btn" data-tab="tycoon">🚂 Дороги, Ж/Д и Чудеса</button>
+        <button class="tab-btn" data-tab="civs">🏛 Империи и Армии</button>
+        <button class="tab-btn" data-tab="help">✨ Вера и Помощь</button>
+        <button class="tab-btn" data-tab="chaos">☠ Стихии и Хаос</button>
+      </div>
+
+      <div class="quick-right">
+        <button id="btn-lang-toggle" class="btn-pill" title="Switch language: EN / RU" style="font-weight:700">🇬🇧 EN</button>
+        <button id="btn-view-mode" class="btn-ai" title="Переключить 3D-Шар Google Earth ↔ 2D Поверхность">🌍 3D Шар</button>
+        <span id="world-season" class="year-badge" style="color:#a8e6ff;border-color:rgba(107,232,255,0.35)">🌸 Весна</span>
+        <span id="world-year" class="year-badge">📅 Год 1</span>
+        <button id="btn-open-world" class="btn-pill" title="Планета, Эпоха старта или свой мир">🌍 Планета</button>
+        <button id="btn-open-tech" class="btn-pill" title="Дерево технологий, Науки и Археология">🔬 Техно</button>
+        <button id="btn-open-ai" class="btn-ai" title="Подключить Qwen 4 Max, Ollama, OpenRouter, Gemini, OpenAI, Claude">🔌 ИИ Hub</button>
+        <select id="ai-pace-select" title="Частота и бюджет запросов ИИ (в Эконом-режиме идеально оставлять игру фоном на час!)" style="background:#101524;color:#8fe8a8;border:1px solid rgba(126,217,139,0.45);border-radius:6px;padding:3px 6px;font-size:10.5px;font-weight:700;cursor:pointer">
+          <option value="eco">🌿 ИИ: Эконом (1ч фон)</option>
+          <option value="normal">⚖ ИИ: Игровой</option>
+          <option value="max">🔥 ИИ: Максимум</option>
+        </select>
+        <button id="btn-save-world" class="btn-pill" title="Сохранить мир (включая ИИ-ассеты) в файл JSON">💾</button>
+        <button id="btn-load-world" class="btn-pill" title="Загрузить сохранённый мир из JSON">📂</button>
+        <input id="file-load-world" type="file" accept=".json" style="display:none" />
+        <button id="btn-autocam" class="btn-pill" title="Режим наблюдения (Auto-Camera)">📺</button>
+        <button id="btn-borders" class="btn-pill active" title="Границы империй">🗺</button>
+        <div class="toolbar-group">
+          <button data-brush="0.65">S</button>
+          <button data-brush="1" class="active">M</button>
+          <button data-brush="1.8">L</button>
+        </div>
+        <div class="toolbar-group">
+          <button id="btn-boom" title="Бум населения (+жители)">🎉</button>
+          <button id="btn-war" title="Мировая война">🔥</button>
+          <button data-power="inspect" title="Инспектор (Mind Tab / SimCity)">👁</button>
+          <button id="btn-pause" title="Пауза / Продолжить (Пробел)">⏸</button>
+          <select id="speed-select" title="Скорость течения времени (можно менять в любой момент от медленного фона ×0.05 до ×8)" style="background:#0e1320;color:#ffe38a;border:1px solid #354161;border-radius:5px;padding:2px 4px;font-size:10.5px;font-weight:700;cursor:pointer">
+            <option value="0.05">🐢 ×0.05 Фон</option>
+            <option value="0.1">🐢 ×0.1 Медл</option>
+            <option value="0.25">🌿 ×0.25 Акв</option>
+            <option value="0.5">🚶 ×0.5 Спокойно</option>
+            <option value="1" selected>▶ ×1 Норма</option>
+            <option value="2">⏩ ×2 Быстро</option>
+            <option value="4">⚡ ×4 Ускор</option>
+            <option value="8">🚀 ×8 Гипер</option>
+          </select>
+          <button id="btn-zoom-reset" title="Взлететь на 3D Орбиту">🛰</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="top-row">
+      <!-- Tab 1: Heightmap, Fluids & Biomes -->
+      <div class="tool-pane active" data-pane="terrain">
+        <div class="toolbar-group">
+          <span class="g-lbl">Высоты</span>
+          <button data-power="raise" class="btn-terra active">⛰ Горы</button>
+          <button data-power="lower" class="btn-terra">🕳 Низина</button>
+          <button data-power="flatten" class="btn-terra">📐 Плато</button>
+          <button data-power="canal" class="btn-cyan">🌊 Канал</button>
+          <button data-power="forest" class="btn-terra">🌲 Лес</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="g-lbl">Физика и Погода</span>
+          <button data-power="cyclone" class="btn-cyan">🌀 Ураган</button>
+          <button data-power="flood" class="btn-cyan">🌊 Наводнение</button>
+          <button data-power="volcano" class="btn-danger">🌋 Вулкан</button>
+          <button data-power="meteor" class="btn-danger">☄ Метеорит</button>
+          <button data-power="icbm" class="btn-danger" title="Запустить баллистическую ракету по выбранной точке">🚀 Ракета МБР</button>
+          <button data-power="tornado" class="btn-cyan">🌪 Торнадо</button>
+          <button id="btn-sea-up" title="Поднять уровень океана">⬆ Потоп</button>
+          <button id="btn-sea-down" title="Опустить уровень океана">⬇ Осушить</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="g-lbl">Биомы</span>
+          <button data-power="biome_meadow" class="btn-terra">🌿 Луга</button>
+          <button data-power="biome_enchanted" class="btn-cyan">✨ Джунгли</button>
+          <button data-power="biome_desert">🏜 Пустыня</button>
+          <button data-power="biome_tundra" class="btn-cyan">❄ Арктика</button>
+          <button data-power="biome_cursed" class="btn-necro">☠ Пепел</button>
+        </div>
+      </div>
+
+      <!-- Tab 1b: Transport Tycoon Roads, Railways, Bridges & 5-Stage Zeus Wonders -->
+      <div class="tool-pane" data-pane="tycoon">
+        <div class="toolbar-group">
+          <span class="g-lbl">Transport Tycoon</span>
+          <button data-power="road" class="btn-terra">🛣 Шоссе</button>
+          <button data-power="rail" class="btn-cyan">🛤 Железная дорога</button>
+          <button data-power="bridge" class="btn-terra">🌉 Мост</button>
+          <button id="btn-auto-rail" class="btn-pill" title="Проложить A* ж/д магистраль между ближайшими городами">🚂 Соединить ж/д</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="g-lbl">Флот, Подлодки и Чудеса</span>
+          <button id="btn-spawn-ship" class="btn-cyan" title="Спустить на воду броненосец / галеон">🚢 +Корабль</button>
+          <button id="btn-spawn-sub" class="btn-cyan" title="Спустить подводную лодку с торпедами и сонаром">🚤 +Подлодка</button>
+          <button data-power="space_base" class="btn-cyan" title="Построить Космодром и вывести на орбиту Космическую базу (наука + лазерная ПРО)">🛰 Космобаза</button>
+          <button id="btn-icbm-salvo" class="btn-danger" title="Запустить обмен баллистическими ракетами через весь 3D-глобус!">🚀 Залп МБР</button>
+          <button data-power="wonder" class="btn-terra">🏛 Чудо (5 этапов)</button>
+          <button id="btn-simcity-zoom" class="btn-pill">🏙 SimCity</button>
+        </div>
+      </div>
+
+      <!-- Tab 2: Civilizations & Units -->
+      <div class="tool-pane" data-pane="civs">
+        <div class="toolbar-group">
+          <button data-power="spawn_civ" class="btn-terra">🏛 Новая держава</button>
+          <button data-power="spawn_people" class="btn-terra">👥 +45 Жителей</button>
+          <button data-power="spawn_army" class="btn-terra">⚔ +25 Полк</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="g-lbl">Существа</span>
+          <button data-power="spawn_dragon" class="btn-danger">🐉 Дракон</button>
+          <button data-power="spawn_trex" class="btn-danger" title="Выпустить динозавров: T-Rex, Трицератопсы и Птеродактили">🦖 Динозавры</button>
+          <button data-power="spawn_troll" class="btn-danger">🧌 Тролль</button>
+          <button data-power="spawn_titan">✨ Титан</button>
+          <button data-power="undead" class="btn-necro">👹 Скелеты</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Help & Faith -->
+      <div class="tool-pane" data-pane="help">
+        <div class="toolbar-group">
+          <button data-power="bless">☀ Благословение</button>
+          <button data-power="inspire" class="btn-cyan">💎 Озарение (+наука)</button>
+          <button data-power="archaeology" class="btn-terra">🏺 Заложить Руины / Раскопки</button>
+          <button data-power="shield" class="btn-cyan">🛡 Щит</button>
+          <button data-power="inspect">👁 Mind Tab (DF/Семья)</button>
+        </div>
+      </div>
+
+      <!-- Tab 4: Chaos & Diseases -->
+      <div class="tool-pane" data-pane="chaos">
+        <div class="toolbar-group">
+          <button data-power="smite" class="btn-danger">⚡ Молния</button>
+          <button data-power="meteor" class="btn-danger">☄ Метеорит</button>
+          <button data-power="icbm" class="btn-danger" title="Запустить баллистическую ракету по выбранной точке">🚀 Ракета МБР</button>
+          <button data-power="tornado" class="btn-cyan">🌪 Торнадо</button>
+          <button data-power="flood" class="btn-cyan">🌊 Цунами</button>
+          <button data-power="volcano" class="btn-danger">🌋 Вулкан</button>
+          <button data-power="plague" class="btn-danger">☠ Чёрная чума</button>
+          <button data-power="madness" class="btn-necro">🤪 Безумие</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="main">
+    <section class="world-pane">
+      <div class="stage-wrap">
+        <canvas id="globe-canvas"></canvas>
+        <canvas id="world-canvas"></canvas>
+        <div id="globe-hud-pill" class="globe-hud-pill">
+          <span id="view-status-txt">🌍 3D-Орбита · Тяни ЛКМ чтобы вращать · Колесо вниз = Посадка на континент</span>
+          <button id="btn-land-here" class="btn-pill" style="padding:1px 6px;font-size:10px">🛬 Высадиться</button>
+        </div>
+        <!-- Vertical Clickable Live News Feed (Вестник — click any headline to fly straight to location!) -->
+        <div id="news-feed-panel" class="news-panel">
+          <div id="news-head" class="news-head">
+            <span id="news-badge" class="news-badge">📰 ВЕСТНИК · Клик → к событию</span>
+            <button id="btn-news-collapse" class="btn-pill" style="padding:0 6px;font-size:10px" title="Свернуть / развернуть Вестник">▾</button>
+          </div>
+          <div id="news-list" class="news-list"></div>
+        </div>
+      </div>
+      <div class="miro-bar">
+        <span class="miro-lbl">📣 MiroFish:</span>
+        <button class="miro-btn" data-meme-kind="revolution" data-meme="Долой тиранию! Да здравствует Свободная Республика!">🔥 Революция</button>
+        <button class="miro-btn" data-meme-kind="cult" data-meme="Древний Культ пробудился — отриньте прежнюю власть!">🐙 Культ</button>
+        <button class="miro-btn" data-meme-kind="science" data-meme="Эпоха пара, железных дорог и великих открытий наступила!">🚂 Прогресс</button>
+        <button class="miro-btn" data-meme-kind="war" data-meme="Соседи копят золото — пора в поход за землями!">⚔ Война</button>
+        <span class="cam-hint">Колесо: 3D-Шар ↔ Карта ↔ SimCity · ПКМ: пан · 2×Клик: Mind/Город</span>
+        <form id="miro-form">
+          <input id="miro-input" type="text" placeholder="Запустить слух в город..." />
+          <button type="submit" class="miro-btn">Вбросить</button>
+        </form>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <!-- Live Engine Telemetry -->
+      <div class="box">
+        <div class="box-title">
+          <span id="engine-title-lbl">Planet Engine v8 · WebGL2</span>
+          <button id="btn-hub-mini" class="btn-ai" style="padding:1px 6px;font-size:9.5px">Настроить ИИ</button>
+        </div>
+        <div id="engine-stats" class="stats-grid"></div>
+      </div>
+
+      <!-- System-2 AI Game Master & Pixel Asset Painter -->
+      <div class="box director-box">
+        <div class="box-title">
+          <span id="director-title" style="color:#ffb3d6">🎬 ИИ-Режиссёр и Художник (System-2)</span>
+          <label style="font-size:9px;color:#cfd5e6;cursor:pointer"><input id="chk-autochronicler" type="checkbox" checked /><span id="lbl-autochronicler"> Авто-кризисы</span></label>
+        </div>
+        <form id="director-form" class="dir-form">
+          <input id="director-input" class="dir-in" type="text" placeholder="Изобрести паровую тачку, культ Ктулху..." />
+          <button type="submit" class="dir-go">⚡ В мир</button>
+        </form>
+        <div class="dir-chips">
+          <button id="chip-subs" class="dir-chip" data-director="Внедри новую механику: стелс-подводные лодки с торпедами, сонаром, глубоководной добычей нефти и морские платформы в океане!">🚤 Подлодки+Нефть</button>
+          <button id="chip-js-market" class="dir-chip" data-director="Напиши живую JS-механику (new_js_mechanics): Мировая Биржа Золота и Ресурсов с колебаниями цен, дивидендами державам, новостями в Вестник и живым бейджем котировок!">📈 JS: Биржа</button>
+          <button id="chip-js-shield" class="dir-chip" data-director="Напиши живую JS-механику (new_js_mechanics): Орбитальные Щиты и Лазерная ПРО, рисующие защитные купола над столицами в onRender и перехватывающие вражескую технику!">🛡 JS: Щит ПРО</button>
+          <button id="chip-era7" class="dir-chip" data-director="Прорыв в Эпоху VII: орбитальные спутники, атомные подлодки и неоновые мегаполисы!">🚀 Эпоха VII+</button>
+        </div>
+        <div id="director-status" class="dir-status">Опишите любой сюжет, технологию или живую JS-механику — Qwen 4 Max / ИИ напишет код, нарисует спрайты и перепишет мир на ходу.</div>
+        <div id="ai-assets-strip" class="asset-strip"></div>
+        <div id="js-mods-strip" style="margin-top:5px;display:flex;flex-direction:column;gap:4px"></div>
+      </div>
+
+      <!-- SimCity City Inspector & 5-Stage Wonders Builder -->
+      <div id="city-inspector" class="city-inspector"></div>
+
+      <!-- Tier-2 Global Diplomacy, Alliances & Joint Multinational Projects -->
+      <div class="box" style="border-color:rgba(107,232,255,0.38)">
+        <div class="box-title">
+          <span id="diplo-title" style="color:var(--cyan)">🌐 Дипломатия, Союзы и Глобальные Проекты</span>
+          <div style="display:flex;gap:3px">
+            <button id="btn-run-council" class="btn-ai" style="padding:1px 6px;font-size:9.5px" title="Созвать Совет Держав (Tier-2 Крупная/Внешняя Decision-модель)">🌐 Совет</button>
+            <button id="btn-start-gp" class="btn-pill" style="padding:1px 5px;font-size:9.5px" title="Запустить Совместный Глобальный Проект">🤝 +Проект</button>
+          </div>
+        </div>
+        <div id="diplomacy-panel" style="font-size:10px;color:var(--muted)">Совет Держав ещё не собирался — нажмите «🌐 Совет» для запуска союзов и совместных мегапроектов.</div>
+      </div>
+
+      <!-- Dwarf Fortress + Family + Religion Mind Tab -->
+      <div id="mind-inspector" class="mind-box"></div>
+
+      <!-- Civilizations, Tech Progress & Pressure Pulse -->
+      <div class="box">
+        <div class="box-title">
+          <span id="civs-title">Цивилизации и Пульс Напряжения</span>
+          <span id="religions-count" style="color:var(--gold)"></span>
+        </div>
+        <div id="civs-panel"></div>
+      </div>
+
+      <!-- World Chronicle & Legendary Artifacts -->
+      <div class="box">
+        <div class="box-title">
+          <span id="chronicle-title">Хроника Истории</span>
+          <span id="artifacts-count" style="color:#fff08a"></span>
+        </div>
+        <div id="chronicle-list" class="chron-list"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MODAL 1: World Setting Selector / Create Any Custom World -->
+  <div id="modal-world" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>🌍 Выберите Планету, Эпоху Старта или придумайте свой мир</h2>
+        <button class="btn-pill" data-close-modal="modal-world">✕ Закрыть</button>
+      </div>
+      <div id="lbl-start-era" style="font-size:11px;color:var(--cyan);margin-bottom:5px;font-weight:700">1. Стартовая Эпоха (предустановка городов, дорог, ж/д и Чудес):</div>
+      <div id="era-preset-bar" class="era-bar"></div>
+      <div style="display:flex;gap:10px;align-items:center;margin:6px 0 8px 0;font-size:11px;color:var(--gold);flex-wrap:wrap">
+        <b id="lbl-planet-size">Размер планеты:</b>
+        <select id="world-size-select" style="background:#0b0e17;color:#7ce8ff;border:1px solid rgba(107,232,255,0.45);border-radius:5px;padding:3px 7px;font-size:11px;font-weight:700">
+          <option value="standard">🌍 Стандарт (3072×1536 · 4.7М · до 10k чел)</option>
+          <option value="giant" selected>🪐 Гигант 4× (6144×3072 · 18.9М · до 18k чел)</option>
+          <option value="titan">🌌 Титан 7× (8192×4096 · 33.5М · до 24k чел)</option>
+        </select>
+        <b id="lbl-start-speed">Темп старта:</b>
+        <select id="world-start-speed" style="background:#0b0e17;color:#ffe38a;border:1px solid var(--border);border-radius:5px;padding:3px 7px;font-size:11px">
+          <option value="0.05">🐢 ×0.05 Ультра-фон (на часы)</option>
+          <option value="0.1">🐢 ×0.1 Медитативно</option>
+          <option value="0.25" selected>🌿 ×0.25 Аквариум (1 час фоном)</option>
+          <option value="0.5">🚶 ×0.5 Неспешно</option>
+          <option value="1">▶ ×1 Нормально</option>
+          <option value="2">⏩ ×2 Быстро</option>
+          <option value="4">⚡ ×4 Ускорено</option>
+        </select>
+      </div>
+      <div id="world-map-heading" style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">2. Карта Планеты (6144×3072 · 360° 3D-Шар):</div>
+      <div id="pack-grid" class="pack-grid"></div>
+      <div class="box" style="margin-top:8px;border-color:rgba(107,232,255,0.45)">
+        <div class="box-title"><span id="world-genesis-title" style="color:var(--cyan)">🌌 Глобальный Промпт Мира (WorldGenesis) — ИИ создаст ВСЕ разделы мира с нуля!</span></div>
+        <div id="world-genesis-desc" style="font-size:10.5px;color:var(--muted);margin-bottom:6px">Встроенные корабли, подлодки, здания и Чудеса используются как шаблоны — ИИ пересоберёт народы, религии, ресурсы, флот, технологии и новые механики под твой промпт:</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">
+          <button id="preset-gen-1910" type="button" class="dir-chip" data-genesis-preset="Океаническая Земля 1910 года: стальные броненосцы, дизельные подводные лодки с торпедами, морские нефтяные платформы и гонка флотов (без магии)">⚓ Мир Флота и Подлодок 1910</button>
+          <button id="preset-gen-coldwar" type="button" class="dir-chip" data-genesis-preset="Реалистичный XX век: холодная война, атомные субмарины, орбитальные спутники, нефть, авиация и дипломатия без магии">🛰 Холодная Война XX века</button>
+          <button id="preset-gen-atlantis" type="button" class="dir-chip" data-genesis-preset="Античная Атлантида и Средиземноморье: подводные храмы Посейдона, био-батискафы, оракулы и морская торговля">🔱 Подводная Атлантида</button>
+        </div>
+        <form id="custom-world-form" class="dir-form">
+          <input id="custom-world-input" class="dir-in" type="text" placeholder="Опиши ЛЮБОЙ глобальный промпт мира (расы, эпоха, флот, подлодки, экономика, законы)..." />
+          <button type="submit" class="dir-go">🌌 Сотворить WorldGenesis</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Universal AI Hub (Qwen 4 Max, Ollama, LM Studio, OpenRouter OAuth, Gemini, OpenAI, Claude, MCP) -->
+  <div id="modal-ai" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>🔌 Универсальный AI Hub · Любые ИИ, Локальные модели и Агенты</h2>
+        <button class="btn-pill" data-close-modal="modal-ai">✕ Закрыть</button>
+      </div>
+
+      <div class="field-row">
+        <label id="lbl-ai-provider">Провайдер System-2 (Режиссёр, Изобретатель технологий и Художник пиксель-арта):</label>
+        <select id="ai-provider"></select>
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        <button id="btn-discover-local" class="btn-pill">🔍 Найти локальные ИИ (Ollama / LM Studio)</button>
+        <button id="btn-openrouter-oauth" class="btn-ai">🌐 Войти через OpenRouter (1 клик OAuth)</button>
+        <button id="btn-qwen-intl" class="btn-pill">🟣 Qwen Intl URL</button>
+        <button id="btn-qwen-cn" class="btn-pill">🟣 Qwen CN URL</button>
+      </div>
+      <div id="local-models-list" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px"></div>
+
+      <div class="field-row">
+        <label id="lbl-ai-model">Модель (например: <b>qwen4-max</b>, <b>qwen3-max</b>, <b>qwen-max</b>, <b>gemini-3.5-flash-lite</b>, <b>qwen2.5:7b</b>, <b>gpt-4o-mini</b>):</label>
+        <input id="ai-model" type="text" placeholder="qwen4-max" />
+      </div>
+
+      <div class="field-row">
+        <label id="lbl-ai-key">API Token / Key (хранится ТОЛЬКО в вашем браузере <code>localStorage</code>, никогда не уходит в git):</label>
+        <input id="ai-key" type="password" placeholder="Вставьте Qwen / DashScope / OpenRouter / OpenAI / Gemini токен..." />
+      </div>
+
+      <div class="field-row">
+        <label id="lbl-ai-url">Endpoint URL (для Qwen, Ollama, LM Studio или Custom OpenAI-compatible):</label>
+        <input id="ai-url" type="text" />
+      </div>
+
+      <div class="field-row">
+        <label id="lbl-ai-s1">System-1 Decision-модели (5 механик: Стратегия, Дипломатия, SimCity, Бунты, Стихии):</label>
+        <select id="ai-s1-mode">
+          <option value="local">⚡ 100% Локально · 5 механик (бесплатно 0 ₽, 0.2 мс)</option>
+          <option value="hybrid">🔀 Гибрид: Локально рутина + Decision-1 на кризисы/войны (экономия ~80%!)</option>
+          <option value="gemini-decision-1">🔵 Google gemini-decision-1 (все 5 механик в 1 батче, outTokens=0)</option>
+          <option value="ollama">🦙 Локальная LLM · Ollama (5 механик на твоём ПК, 0 ₽ без облака!)</option>
+          <option value="lmstudio">🖥 Локальная LLM · LM Studio (5 механик на твоём ПК, 0 ₽)</option>
+        </select>
+      </div>
+
+      <div class="field-row">
+        <label id="lbl-ai-council">Tier-2 Глобальный Совет Держав (Войны, Союзы, Санкции, Совместные Глобальные Проекты):</label>
+        <select id="ai-council-mode">
+          <option value="auto">🌐 Авто (использует крупную модель System-2: Qwen 4 Max / Gemini / Claude / Ollama)</option>
+          <option value="external">🔌 Отдельная внешняя / более крупная Decision-модель (свой URL / модель / токен)</option>
+          <option value="local">⚡ Локальный Совет Держав (0 ₽, оффлайн)</option>
+        </select>
+      </div>
+      <div id="external-council-fields" style="display:none;padding:6px;border:1px solid var(--border);border-radius:6px;margin-bottom:8px;background:#0c101b">
+        <div class="field-row"><label>Внешняя модель (например <b>qwen4-max</b>, <b>gpt-4.1</b>, <b>claude-sonnet</b>):</label><input id="ai-council-model" type="text" placeholder="qwen4-max" /></div>
+        <div class="field-row"><label>Endpoint URL внешней Decision-модели:</label><input id="ai-council-url" type="text" placeholder="https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions" /></div>
+        <div class="field-row"><label>API Token (опционально, хранится в localStorage):</label><input id="ai-council-key" type="password" placeholder="Внешний API ключ..." /></div>
+      </div>
+
+      <div class="field-row">
+        <label><input id="ai-use-bridge" type="checkbox" checked /><span id="lbl-use-bridge-txt"> Использовать локальный мост <code>server/world_bridge.py</code> (решает CORS для Qwen/Claude/Gemini + открывает REST &amp; MCP API для внешних агентов!)</span></label>
+      </div>
+      <div class="field-row">
+        <label><input id="ai-js-sandbox" type="checkbox" checked /><span id="lbl-js-sandbox-txt"> ⚡ Разрешить ИИ писать и запускать живые JS-механики (<code>ModSandbox</code> — без доступа к DOM/сети, с авто-отключением при ошибках)</span></label>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+        <span id="bridge-health" style="font-size:10.5px;color:var(--muted)">Проверка локального моста...</span>
+        <button id="btn-save-ai" class="dir-go" style="padding:6px 14px;font-size:12px">💾 Сохранить и подключить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Interactive Tech Tree & AI-Painted Pixel Assets -->
+  <div id="modal-tech" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>🔬 Дерево Технологий, Эпохальные Науки и Археология</h2>
+        <button class="btn-pill" data-close-modal="modal-tech">✕ Закрыть</button>
+      </div>
+      <div id="sciences-arch-bar" class="box" style="margin-bottom:8px;font-size:10.5px"></div>
+      <div id="tech-civ-tabs" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px"></div>
+      <div id="tech-tree-grid" class="tech-grid"></div>
+    </div>
+  </div>
+
+  <script src="engine/i18n.js"></script>
+  <script src="engine/constants.js"></script>
+  <script src="presets/earth-map.js"></script>
+  <script src="engine/registry.js"></script>
+  <script src="presets/world-packs.js"></script>
+  <script src="engine/terrain.js"></script>
+  <script src="engine/weather.js"></script>
+  <script src="engine/oceans.js"></script>
+  <script src="engine/logistics.js"></script>
+  <script src="engine/agents.js"></script>
+  <script src="engine/mod-sandbox.js"></script>
+  <script src="engine/societies.js"></script>
+  <script src="engine/globe-webgl.js"></script>
+  <script src="engine/renderer.js"></script>
+  <script src="engine/ai-hub.js"></script>
+  <script src="engine/app.js"></script>
+</body>
+</html>

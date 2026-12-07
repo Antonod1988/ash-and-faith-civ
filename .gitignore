@@ -1,0 +1,23 @@
+# Secrets & local environment
+.env
+.env.*
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Captures & temp outputs
+*.mp4
+*.gif
+*.log
+tmp/
