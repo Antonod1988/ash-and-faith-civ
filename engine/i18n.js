@@ -439,6 +439,29 @@
     // Modal 3: Tech Tree
     '#modal-tech .modal-head h2':           { text: '🔬 Tech Tree, Era Sciences, Resources & Archaeology' },
     '#modal-tech [data-close-modal]':       { text: '✕ Close' },
+    // Modal 0: Welcome Quick-Setup
+    '#btn-open-welcome':                    { title: 'Open Quick Setup (Language, World & AI Models)' },
+    '#wlc-sub':                             { text: 'Choose your language, planet world, and AI / Decision models to begin' },
+    '#wlc-sec-world':                       { text: '1. Choose Planet & Starting Era' },
+    '#wlc-era-lbl':                         { text: 'Starting Era:' },
+    '#wlc-speed-lbl':                       { text: 'Speed:' },
+    '#wlc-sec-ai':                          { text: '2. AI Director & Decision Models (changeable anytime in "🔌 AI Hub")' },
+    '#wlc-ai-off-t':                        { text: '⚡ Instant Offline AI ($0)' },
+    '#wlc-ai-off-d':                        { text: 'Built-in System-1 (5 mechanics, 0.2ms) + Local Director & Diplomacy. Zero keys, instant play!' },
+    '#wlc-ai-cld-t':                        { text: '🌐 Cloud AI in Browser (BYOK)' },
+    '#wlc-ai-cld-d':                        { text: 'OpenRouter (1-click OAuth → Qwen/Claude/GPT/Gemini), Google Gemini API or OpenAI right in your browser!' },
+    '#wlc-ai-loc-t':                        { text: '🖥 Local Bridge / Ollama / Qwen' },
+    '#wlc-ai-loc-d':                        { text: 'For local PC setups with Ollama, LM Studio, Qwen 4 Max Token Plan & MCP agents (world_bridge.py).' },
+    '#wlc-prov-lbl':                        { text: 'Cloud Provider (runs directly in browser, no server needed):' },
+    '#wlc-dec-lbl':                         { text: 'System-1 Decision Model (empire decisions):' },
+    '#wlc-decision-mode option[value="local"]':             { text: '⚡ Local Decision ($0, 0.2ms — saves tokens)' },
+    '#wlc-decision-mode option[value="hybrid"]':            { text: '🔀 Hybrid: Local + Cloud on wars/crises (-80% cost)' },
+    '#wlc-decision-mode option[value="gemini-decision-1"]': { text: '🧠 Full Cloud Decision every cycle' },
+    '#wlc-api-key':                         { placeholder: 'Paste API key (stored ONLY in browser localStorage)...' },
+    '#wlc-btn-or-oauth':                    { text: '🌐 Sign in with OpenRouter (1 click)' },
+    '#wlc-local-hint':                      { text: 'For local PC: run "python server/world_bridge.py" or Ollama / LM Studio, then select your models in 🔌 AI Hub.' },
+    '#wlc-open-full-ai':                    { text: '🔌 Advanced AI Hub' },
+    '#wlc-start-btn':                       { text: '▶ Launch Planet' },
   };
 
   const RU_SNAPSHOT = new Map();

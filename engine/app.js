@@ -1216,19 +1216,23 @@
     };
 
     document.getElementById('btn-save-ai').onclick = () => {
+      const nextS1 = document.getElementById('ai-s1-mode').value;
+      const cSel = document.getElementById('ai-council-mode');
+      const nextCouncil = cSel ? cSel.value : 'auto';
       aiHub.saveConfig({
         provider: document.getElementById('ai-provider').value,
         model: document.getElementById('ai-model').value.trim(),
         apiKey: document.getElementById('ai-key').value.trim(),
         baseUrl: document.getElementById('ai-url').value.trim(),
         useBridge: document.getElementById('ai-use-bridge').checked,
+        system1Mode: nextS1,
+        councilMode: nextCouncil,
       });
-      aiHub.system1Mode = document.getElementById('ai-s1-mode').value;
+      aiHub.system1Mode = nextS1;
       const jsChk = document.getElementById('ai-js-sandbox');
       if (jsChk && world.modSandbox) world.modSandbox.enabled = jsChk.checked;
-      const cSel = document.getElementById('ai-council-mode');
       if (cSel) {
-        aiHub.councilMode = cSel.value;
+        aiHub.councilMode = nextCouncil;
         aiHub.externalCouncilModel = (document.getElementById('ai-council-model').value || '').trim();
         aiHub.externalCouncilUrl = (document.getElementById('ai-council-url').value || '').trim();
         aiHub.externalCouncilKey = (document.getElementById('ai-council-key').value || '').trim();
@@ -1297,6 +1301,129 @@
       aiHub,
     };
 
+    // ---- FIRST-LAUNCH WELCOME & QUICK-SETUP MODAL (Language + Planet + AI & Decision Models) ----
+    let wlcPackId = world.pack ? world.pack.id : 'earth_real';
+    let wlcAiMode = aiHub.config.provider === 'offline' ? 'offline' : (aiHub.config.useBridge ? 'local' : 'cloud');
+    const wlcCardsShort = {
+      earth_real:   { ru: '12 держав · 6 континентов', en: '12 empires · 6 continents' },
+      dinosaurs:    { ru: 'T-Rex, Трицератопсы, Племена', en: 'T-Rex, Triceratops & Tribes' },
+      dark_fantasy: { ru: 'Драконы, Эльфы, Орки, Магия', en: 'Dragons, Elves, Orcs & Magic' },
+      space_age:    { ru: '3D Космобазы, МБР и ПРО', en: '3D Space Bases, ICBMs & ABM' },
+      steampunk:    { ru: 'Ж/Д, Поезда и Дирижабли', en: 'Railways, Trains & Airships' },
+      postapoc:     { ru: 'Бункеры, Оазисы и Рейдеры', en: 'Vaults, Oases & Raiders' },
+    };
+
+    function renderWelcomeModal() {
+      const en = CE.isEn && CE.isEn();
+      const bEn = document.getElementById('wlc-lang-en');
+      const bRu = document.getElementById('wlc-lang-ru');
+      if (bEn) bEn.classList.toggle('active', en);
+      if (bRu) bRu.classList.toggle('active', !en);
+
+      const grid = document.getElementById('wlc-world-grid');
+      if (grid) {
+        grid.innerHTML = '';
+        for (const pid of Object.keys(CE.WORLD_PACKS)) {
+          const pk = CE.WORLD_PACKS[pid];
+          const card = document.createElement('div');
+          card.className = 'w-card' + (wlcPackId === pid ? ' active' : '');
+          const sub = wlcCardsShort[pid] ? (en ? wlcCardsShort[pid].en : wlcCardsShort[pid].ru) : '';
+          card.innerHTML = `<b>${pk.icon} ${tr(pk.name)}</b><span>${sub}</span>`;
+          card.onclick = () => {
+            wlcPackId = pid;
+            const eraSel = document.getElementById('wlc-era-select');
+            if (eraSel) eraSel.value = String(pk.defaultStartEra || 1);
+            renderWelcomeModal();
+          };
+          grid.appendChild(card);
+        }
+      }
+
+      document.querySelectorAll('[data-wlc-ai]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-wlc-ai') === wlcAiMode);
+      });
+      const cloudBox = document.getElementById('wlc-cloud-box');
+      const localBox = document.getElementById('wlc-local-box');
+      if (cloudBox) cloudBox.classList.toggle('show', wlcAiMode === 'cloud');
+      if (localBox) localBox.classList.toggle('show', wlcAiMode === 'local');
+
+      const provSel = document.getElementById('wlc-cloud-provider');
+      const keyInp = document.getElementById('wlc-api-key');
+      const decSel = document.getElementById('wlc-decision-mode');
+      if (provSel && ['openrouter', 'gemini', 'openai', 'custom'].includes(aiHub.config.provider)) {
+        provSel.value = aiHub.config.provider;
+      }
+      if (keyInp && aiHub.config.apiKey && !keyInp.value) keyInp.value = aiHub.config.apiKey;
+      if (decSel && aiHub.system1Mode) decSel.value = aiHub.system1Mode;
+    }
+
+    const bWlcEn = document.getElementById('wlc-lang-en');
+    const bWlcRu = document.getElementById('wlc-lang-ru');
+    if (bWlcEn) bWlcEn.onclick = () => { CE.setLang('en'); renderWelcomeModal(); };
+    if (bWlcRu) bWlcRu.onclick = () => { CE.setLang('ru'); renderWelcomeModal(); };
+    document.querySelectorAll('[data-wlc-ai]').forEach((el) => {
+      el.onclick = () => { wlcAiMode = el.getAttribute('data-wlc-ai'); renderWelcomeModal(); };
+    });
+    const wlcOrBtn = document.getElementById('wlc-btn-or-oauth');
+    if (wlcOrBtn) wlcOrBtn.onclick = () => {
+      try { localStorage.setItem('ash_faith_v8_welcomed', '1'); } catch (_) {}
+      aiHub.startOpenRouterLogin();
+    };
+    const wlcFullAi = document.getElementById('wlc-open-full-ai');
+    if (wlcFullAi) wlcFullAi.onclick = () => {
+      closeModal('modal-welcome');
+      openModal('modal-ai');
+    };
+    const wlcOpenBrand = document.getElementById('btn-open-welcome');
+    if (wlcOpenBrand) wlcOpenBrand.onclick = () => {
+      renderWelcomeModal();
+      openModal('modal-welcome');
+    };
+    const wlcStartBtn = document.getElementById('wlc-start-btn');
+    if (wlcStartBtn) wlcStartBtn.onclick = () => {
+      // 1. Apply chosen AI & Decision Model configuration
+      if (wlcAiMode === 'offline') {
+        aiHub.saveConfig({ provider: 'offline', useBridge: false, system1Mode: 'local', councilMode: 'local' });
+        aiHub.system1Mode = 'local';
+        aiHub.councilMode = 'local';
+      } else if (wlcAiMode === 'cloud') {
+        const prov = (document.getElementById('wlc-cloud-provider') || {}).value || 'openrouter';
+        const key = ((document.getElementById('wlc-api-key') || {}).value || '').trim();
+        const dec = (document.getElementById('wlc-decision-mode') || {}).value || 'hybrid';
+        const preset = CE.PROVIDER_PRESETS[prov] || CE.PROVIDER_PRESETS.openrouter;
+        const model = prov === 'gemini' ? 'gemini-2.5-flash' : preset.defaultModel;
+        aiHub.saveConfig({
+          provider: key ? prov : 'offline',
+          model,
+          baseUrl: preset.defaultUrl || '',
+          apiKey: key,
+          useBridge: false,
+          system1Mode: key ? dec : 'local',
+          councilMode: key ? 'auto' : 'local',
+        });
+        aiHub.system1Mode = key ? dec : 'local';
+        aiHub.councilMode = key ? 'auto' : 'local';
+      } else {
+        aiHub.saveConfig({ useBridge: true });
+      }
+
+      // 2. Apply chosen Speed, World Pack & Starting Era
+      const spVal = Number((document.getElementById('wlc-speed-select') || {}).value || 1);
+      if (spVal > 0) applySpeed(spVal);
+      const nextEra = Number((document.getElementById('wlc-era-select') || {}).value || 1);
+      selectedStartEra = nextEra;
+      if (wlcPackId !== world.pack.id || nextEra !== world.startEra) {
+        world.reset(Math.floor(Math.random() * 999999), wlcPackId, nextEra);
+        aiHub.setPaceMode(aiHub.paceMode, world);
+        renderer.invalidateAll();
+        setViewMode('globe');
+        globe.autoSpin = true;
+      }
+      try { localStorage.setItem('ash_faith_v8_welcomed', '1'); } catch (_) {}
+      closeModal('modal-welcome');
+      syncHud();
+    };
+
     // Bilingual EN / RU switcher (instant live switching with zero world reset!)
     if (CE.applyDomI18n) CE.applyDomI18n();
     const langBtn = document.getElementById('btn-lang-toggle');
@@ -1307,11 +1434,22 @@
       lastNewsHeadId = -1;
       const vBtn = document.getElementById('btn-view-mode');
       if (vBtn) vBtn.textContent = viewMode === 'surface' ? L('🗺 Карта → 3D', '🗺 Map → 3D') : L('🌍 3D Шар', '🌍 3D Globe');
+      if (document.getElementById('modal-welcome').classList.contains('open')) renderWelcomeModal();
       if (document.getElementById('modal-world').classList.contains('open')) renderWorldPacksModal();
       if (document.getElementById('modal-tech').classList.contains('open')) renderTechModal();
       if (document.getElementById('modal-ai').classList.contains('open')) populateAiModal();
       syncHud();
     };
+
+    // Show Welcome & Language/AI Quick-Setup automatically on first visit!
+    try {
+      const qp = new URLSearchParams(window.location.search || '');
+      const alreadyWelcomed = localStorage.getItem('ash_faith_v8_welcomed') === '1';
+      if (!alreadyWelcomed && !qp.get('nowelcome') && !qp.get('code') && !qp.get('provider')) {
+        renderWelcomeModal();
+        openModal('modal-welcome');
+      }
+    } catch (_) {}
 
     syncHud();
     requestAnimationFrame(loop);

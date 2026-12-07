@@ -375,7 +375,8 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
     constructor() {
       this.config = this.loadConfig();
       this.bridgeUrl = 'http://127.0.0.1:8765';
-      this.system1Mode = 'local'; // 'local' | 'hybrid' | 'gemini-decision-1' | 'ollama' | 'lmstudio'
+      this.system1Mode = this.config.system1Mode || 'local'; // 'local' | 'hybrid' | 'gemini-decision-1' | 'ollama' | 'lmstudio'
+      this.councilMode = this.config.councilMode || 'auto';
       this.paceMode = 'eco';      // Default to Eco so leaving the game for an hour never burns tokens!
       this.usageStats = null;
       try {
@@ -634,20 +635,26 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
           const questions = this.buildDecisionBatch(world, summary);
           if (questions.length === 0) return;
           const apiMode = mode === 'hybrid' ? 'gemini-decision-1' : mode;
-          const resp = await fetch(`${this.bridgeUrl}/decide`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              mode: apiMode,
-              model: this.config.model,
-              baseUrl: this.config.baseUrl,
-              state: summary,
-              questions,
-            }),
-            signal: AbortSignal.timeout(12000),
-          });
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          const data = await resp.json();
+          let data = null;
+          if (this.config.useBridge) {
+            const resp = await fetch(`${this.bridgeUrl}/decide`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mode: apiMode,
+                model: this.config.model,
+                baseUrl: this.config.baseUrl,
+                state: summary,
+                questions,
+              }),
+              signal: AbortSignal.timeout(12000),
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            data = await resp.json();
+          } else {
+            data = await this.callDirectCloudDecisions(questions, summary);
+          }
+          if (!data || !data.answers) throw new Error('No cloud decision answers');
           this.applySystem1Answers(world, data.answers || {});
           this.lastSystem1 = {
             backend: mode === 'hybrid' ? `hybrid→${data.backend || 'decision-1'}` : (data.backend || apiMode),
@@ -662,7 +669,7 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
           // 100% Free Zero-Latency Local 5-Mechanic Decision Evaluator!
           this._runLocalMultiMechanicDecisions(world);
           this.lastSystem1 = {
-            backend: mode === 'hybrid' ? 'hybrid (локально · 0₽)' : 'local-5mech (0₽)',
+            backend: mode === 'hybrid' ? (CE.isEn && CE.isEn() ? 'hybrid (local · $0)' : 'hybrid (локально · 0₽)') : (CE.isEn && CE.isEn() ? 'local-5mech ($0)' : 'local-5mech (0₽)'),
             latencyMs: Math.max(0.2, performance.now() - t0),
             inTokens: this.lastSystem1.inTokens || 0,
             outTokens: 0,
@@ -890,7 +897,7 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
         }
 
         let data = null;
-        if (cfg.useBridge || cfg.provider === 'gemini' || cfg.provider === 'claude') {
+        if (cfg.useBridge || cfg.provider === 'claude') {
           try {
             const resp = await fetch(`${this.bridgeUrl}/director`, {
               method: 'POST',
@@ -912,12 +919,16 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
             }
             data = await resp.json();
           } catch (bridgeErr) {
-            if (['openrouter', 'ollama', 'lmstudio', 'openai', 'custom'].includes(cfg.provider) && cfg.apiKey) {
+            if (cfg.provider === 'gemini' && cfg.apiKey) {
+              data = await this.callGeminiDirect(cfg, fullPrompt, summary);
+            } else if (['openrouter', 'ollama', 'lmstudio', 'openai', 'custom'].includes(cfg.provider) && (cfg.apiKey || ['ollama', 'lmstudio'].includes(cfg.provider))) {
               data = await this.callOpenAICompatDirect(cfg, fullPrompt, summary);
             } else {
               throw bridgeErr;
             }
           }
+        } else if (cfg.provider === 'gemini') {
+          data = await this.callGeminiDirect(cfg, fullPrompt, summary);
         } else {
           data = await this.callOpenAICompatDirect(cfg, fullPrompt, summary);
         }
@@ -972,6 +983,88 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
       return { backend: `${cfg.provider}:${cfg.model}`, plan: extractJson(content) };
     }
 
+    // Direct Browser Google Gemini REST API (works on GitHub Pages with user's API key, zero backend required!)
+    async callGeminiDirect(cfg, promptText, summary, systemOverride) {
+      if (!cfg.apiKey) throw new Error('Gemini API key required in Web Mode');
+      const model = (cfg.model || 'gemini-2.5-flash').replace(/^models\//, '');
+      const langHint = (CE.isEn && CE.isEn())
+        ? '\nIMPORTANT: Write ALL titles, names, descriptions, and chronicle entries in English!'
+        : '\nIMPORTANT: Write ALL titles, names, descriptions, and chronicle entries in Russian!';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: (systemOverride || DIRECTOR_SYSTEM_PROMPT) + langHint }] },
+          contents: [{ role: 'user', parts: [{ text: `World state:\n${JSON.stringify(summary)}\n\nRequest:\n${promptText}` }] }],
+          generationConfig: { temperature: 0.7, responseMimeType: 'application/json' },
+        }),
+        signal: AbortSignal.timeout(35000),
+      });
+      if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}`);
+      const raw = await resp.json();
+      const parts = raw && raw.candidates && raw.candidates[0] && raw.candidates[0].content && raw.candidates[0].content.parts;
+      const content = (parts && parts.map((p) => p.text || '').join('')) || '';
+      return { backend: `gemini:${model}`, plan: extractJson(content) };
+    }
+
+    // Direct Browser System-1 Multi-Mechanic Decision Batch (works on GitHub Pages via OpenRouter / Gemini / OpenAI / Ollama!)
+    async callDirectCloudDecisions(questions, summary) {
+      const cfg = this.config;
+      if (!cfg || cfg.provider === 'offline') throw new Error('Offline provider');
+      const choicesByKind = {
+        policy: ['economy', 'military', 'science', 'social'],
+        diplomacy: ['peace', 'trade_pact', 'alliance', 'declare_war'],
+        city_plan: ['build_housing', 'build_rail', 'build_wonder', 'green_eco', 'quarantine'],
+        crisis_response: ['festival', 'reform', 'crackdown', 'food_aid'],
+        disaster_action: ['evacuate', 'rebuild', 'quarantine', 'pray'],
+      };
+      const sys = `You are a fast civilization decision engine. Given a list of questions with allowed choices, return ONLY a compact JSON object mapping each question id to one allowed choice string (e.g. {"rome:policy":"science","rome:diplomacy":"trade_pact"}). No prose.`;
+      const compactQ = questions.slice(0, 12).map((q) => ({ id: q.id, choices: choicesByKind[q.kind] || ['economy'], q: q.prompt }));
+      let parsed = null;
+      let backend = `${cfg.provider}:${cfg.model}`;
+      if (cfg.provider === 'gemini') {
+        const res = await this.callGeminiDirect(cfg, JSON.stringify(compactQ), { year: summary.year, civs: summary.civs.slice(0, 6) }, sys);
+        parsed = res.plan;
+        backend = res.backend;
+      } else {
+        const headers = { 'Content-Type': 'application/json' };
+        if (cfg.apiKey) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
+        if (cfg.provider === 'openrouter') {
+          headers['HTTP-Referer'] = window.location.href;
+          headers['X-Title'] = 'ASH & FAITH Civilization Engine';
+        }
+        const resp = await fetch(cfg.baseUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: cfg.model,
+            temperature: 0.25,
+            max_tokens: 400,
+            messages: [
+              { role: 'system', content: sys },
+              { role: 'user', content: JSON.stringify(compactQ) },
+            ],
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!resp.ok) throw new Error(`Decision HTTP ${resp.status}`);
+        const raw = await resp.json();
+        const txt = raw.choices && raw.choices[0] && raw.choices[0].message ? raw.choices[0].message.content : '{}';
+        parsed = extractJson(txt);
+      }
+      const answers = {};
+      for (const q of compactQ) {
+        const allowed = choicesByKind[q.kind] || [];
+        const rawPick = parsed && parsed[q.id];
+        const choice = allowed.includes(rawPick) ? rawPick : allowed[0];
+        const probs = {};
+        for (const c of allowed) probs[c] = c === choice ? 0.65 : (0.35 / Math.max(1, allowed.length - 1));
+        answers[q.id] = { choice, probs };
+      }
+      return { backend: `web:${backend}`, answers, estInputTokens: Math.round(JSON.stringify(compactQ).length / 4) };
+    }
+
     // ---- TIER-2 EXTERNAL / LARGE GLOBAL DECISION COUNCIL (Alliances, Coalition Wars, Sanctions & Multinational Joint Projects!) ----
     buildOfflineCouncilPlan(world) {
       const alive = world.civs.filter((c) => c.alive && c.pop > 0);
@@ -1022,22 +1115,30 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
         const useUrl = (councilMode === 'external' && this.externalCouncilUrl) ? this.externalCouncilUrl : cfg.baseUrl;
         const useKey = (councilMode === 'external' && this.externalCouncilKey) ? this.externalCouncilKey : cfg.apiKey;
 
-        const resp = await fetch(`${this.bridgeUrl}/council`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            provider: useProv,
-            model: useModel,
-            apiKey: useKey,
-            baseUrl: useUrl,
-            prompt: agenda,
-            world_summary: summary,
-            manual: Boolean(isManual || customAgenda),
-          }),
-          signal: AbortSignal.timeout(30000),
-        });
-        if (!resp.ok) throw new Error(`Council HTTP ${resp.status}`);
-        const data = await resp.json();
+        let data = null;
+        if (cfg.useBridge) {
+          const resp = await fetch(`${this.bridgeUrl}/council`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              provider: useProv,
+              model: useModel,
+              apiKey: useKey,
+              baseUrl: useUrl,
+              prompt: agenda,
+              world_summary: summary,
+              manual: Boolean(isManual || customAgenda),
+            }),
+            signal: AbortSignal.timeout(30000),
+          });
+          if (!resp.ok) throw new Error(`Council HTTP ${resp.status}`);
+          data = await resp.json();
+        } else {
+          const councilSys = `You are the Tier-2 Global Council of Powers for ASH & FAITH v8. Output ONLY valid JSON: { "headline": "1 vivid sentence", "alliances": [{"name":"Alliance","members":["civ_id1","civ_id2"],"color":"#6be8ff"}], "joint_projects": [{"id":"orbital_station","name":"Project","icon":"🛰","members":["civ_id1","civ_id2"],"bonus":"bonus","color":"#7ce8ff"}], "sanctions": [], "diplomatic_quotes": [{"speaker":"Delegate","quote":"short quote"}] }`;
+          const cCfg = { provider: useProv, model: useModel, baseUrl: useUrl, apiKey: useKey };
+          if (useProv === 'gemini') data = await this.callGeminiDirect(cCfg, agenda, summary, councilSys);
+          else data = await this.callOpenAICompatDirect(cCfg, `${councilSys}\n\n${agenda}`, summary);
+        }
         if (data && data.cached && !data.plan) {
           return { live: false, cached: true, backend: data.backend || 'eco-guard', plan: null };
         }

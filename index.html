@@ -273,12 +273,64 @@
     }
     .tech-node.done { border-color: #7ed98b; background: rgba(126, 217, 139, 0.1); }
     .tech-node.ai { border-color: #ff9ec7; background: rgba(255, 158, 199, 0.1); }
+
+    /* First-Launch Welcome & Quick-Setup Modal (Language + World + AI & Decision Models) */
+    .welcome-modal {
+      width: min(820px, 95vw); max-height: 92vh; overflow-y: auto;
+      background: linear-gradient(160deg, rgba(13, 18, 32, 0.97), rgba(9, 13, 24, 0.98));
+      border: 1px solid rgba(107, 232, 255, 0.48); border-radius: 14px;
+      padding: 16px 18px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78);
+    }
+    .welcome-lang-bar { display: flex; gap: 6px; }
+    .lang-pill {
+      padding: 5px 12px; font-size: 12px; font-weight: 700; border-radius: 7px;
+      border: 1px solid var(--border); background: #0c1120; color: var(--muted); cursor: pointer;
+    }
+    .lang-pill.active {
+      border-color: var(--cyan); background: rgba(107, 232, 255, 0.18); color: #e8faff;
+      box-shadow: 0 0 12px rgba(107, 232, 255, 0.22);
+    }
+    .welcome-sec-lbl {
+      font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px;
+      color: var(--gold); margin: 10px 0 6px 0;
+    }
+    .welcome-world-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .w-card {
+      background: #101626; border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 9px; cursor: pointer; transition: border-color 0.12s, background 0.12s;
+    }
+    .w-card:hover { border-color: #4f6494; }
+    .w-card.active { border-color: var(--gold); background: rgba(245, 207, 110, 0.12); }
+    .w-card b { display: block; font-size: 11.5px; color: var(--text); margin-bottom: 2px; }
+    .w-card span { font-size: 9.5px; color: var(--muted); line-height: 1.25; display: block; }
+    .welcome-ai-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .ai-mode-card {
+      background: #101626; border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; cursor: pointer; transition: border-color 0.12s, background 0.12s;
+    }
+    .ai-mode-card:hover { border-color: #6b5ea8; }
+    .ai-mode-card.active { border-color: #c48aff; background: rgba(196, 138, 255, 0.14); }
+    .ai-mode-card b { display: block; font-size: 11.5px; color: #f0e4ff; margin-bottom: 3px; }
+    .ai-mode-card p { margin: 0; font-size: 10px; color: var(--muted); line-height: 1.3; }
+    .welcome-cloud-box {
+      margin-top: 8px; padding: 9px 11px; border-radius: 8px;
+      background: rgba(16, 24, 44, 0.9); border: 1px solid rgba(107, 232, 255, 0.35);
+      display: none;
+    }
+    .welcome-cloud-box.show { display: block; }
+    .btn-launch-big {
+      padding: 8px 22px; font-size: 13px; font-weight: 800; border-radius: 8px;
+      background: linear-gradient(135deg, #2b8cff, #7f5cff); color: #fff;
+      border: 1px solid rgba(170, 220, 255, 0.65); cursor: pointer;
+      box-shadow: 0 6px 20px rgba(74, 132, 255, 0.38);
+    }
+    .btn-launch-big:hover { filter: brightness(1.12); }
   </style>
 </head>
 <body>
   <nav class="topbar">
     <div class="top-row">
-      <div class="brand">
+      <div class="brand" id="btn-open-welcome" style="cursor:pointer" title="Открыть стартовую настройку (Язык, Мир, ИИ)">
         <h1>ASH &amp; FAITH v8</h1>
         <span id="setting-label">🌍 Земля · 3072×1536</span>
       </div>
@@ -529,6 +581,98 @@
         <div id="chronicle-list" class="chron-list"></div>
       </div>
     </aside>
+  </div>
+
+  <!-- MODAL 0: First-Launch Welcome & Quick-Setup (Language + World + AI & Decision Models) -->
+  <div id="modal-welcome" class="modal-backdrop">
+    <div class="welcome-modal">
+      <div class="modal-head" style="margin-bottom:8px">
+        <div>
+          <h2 id="wlc-title" style="margin:0;font-size:16px">🌍 ASH &amp; FAITH v8: PLANET ENGINE</h2>
+          <div id="wlc-sub" style="font-size:10.5px;color:var(--muted);margin-top:2px">Выберите язык, планету и режим ИИ / Decision-моделей перед стартом</div>
+        </div>
+        <div class="welcome-lang-bar">
+          <button id="wlc-lang-en" type="button" class="lang-pill">🇬🇧 English</button>
+          <button id="wlc-lang-ru" type="button" class="lang-pill">🇷🇺 Русский</button>
+        </div>
+      </div>
+
+      <div id="wlc-sec-world" class="welcome-sec-lbl">1. Планета и стартовая эпоха</div>
+      <div id="wlc-world-grid" class="welcome-world-grid"></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:7px;flex-wrap:wrap;font-size:11px;color:var(--muted)">
+        <label><span id="wlc-era-lbl">Эпоха старта:</span>
+          <select id="wlc-era-select" style="background:#0b0e17;color:#ffe38a;border:1px solid var(--border);border-radius:5px;padding:3px 6px;font-size:11px;margin-left:4px">
+            <option value="1">Era I · Stone Age</option>
+            <option value="2">Era II · Antiquity</option>
+            <option value="3">Era III · Iron Age</option>
+            <option value="4">Era IV · Medieval</option>
+            <option value="5">Era V · Steam &amp; Rail</option>
+            <option value="6">Era VI · Space &amp; ICBMs</option>
+          </select>
+        </label>
+        <label><span id="wlc-speed-lbl">Скорость:</span>
+          <select id="wlc-speed-select" style="background:#0b0e17;color:#7ce8ff;border:1px solid var(--border);border-radius:5px;padding:3px 6px;font-size:11px;margin-left:4px">
+            <option value="0.25">🌿 ×0.25 Cozy / 1h</option>
+            <option value="0.5">🚶 ×0.5 Calm</option>
+            <option value="1" selected>▶ ×1 Normal</option>
+            <option value="2">⏩ ×2 Fast</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="wlc-sec-ai" class="welcome-sec-lbl">2. ИИ-Режиссёр и Decision-модели (можно сменить в любой момент в «🔌 AI Hub»)</div>
+      <div class="welcome-ai-grid">
+        <div class="ai-mode-card active" data-wlc-ai="offline">
+          <b id="wlc-ai-off-t">⚡ Мгновенный оффлайн-ИИ (0 ₽)</b>
+          <p id="wlc-ai-off-d">Встроенный System-1 (5 механик, 0.2мс) + локальный Режиссёр и Совет. Без ключей, работает сразу!</p>
+        </div>
+        <div class="ai-mode-card" data-wlc-ai="cloud">
+          <b id="wlc-ai-cld-t">🌐 Облачный ИИ в браузере (BYOK)</b>
+          <p id="wlc-ai-cld-d">OpenRouter (1 клик OAuth → Qwen/Claude/GPT/Gemini), Google Gemini API или OpenAI прямо из браузера!</p>
+        </div>
+        <div class="ai-mode-card" data-wlc-ai="local">
+          <b id="wlc-ai-loc-t">🖥 Локальный мост / Ollama / Qwen</b>
+          <p id="wlc-ai-loc-d">Для локального запуска с Ollama, LM Studio, Qwen 4 Max Token Plan и MCP-агентами (world_bridge.py).</p>
+        </div>
+      </div>
+
+      <div id="wlc-cloud-box" class="welcome-cloud-box">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="field-row" style="margin:0">
+            <label id="wlc-prov-lbl">Облачный провайдер (работает в браузере без сервера):</label>
+            <select id="wlc-cloud-provider">
+              <option value="openrouter">🌐 OpenRouter (Qwen / Claude / GPT / Gemini)</option>
+              <option value="gemini">🔵 Google Gemini API (gemini-2.5-flash)</option>
+              <option value="openai">🟢 OpenAI API (gpt-4o-mini)</option>
+              <option value="custom">🔌 DeepSeek / Groq / Custom OpenAI URL</option>
+            </select>
+          </div>
+          <div class="field-row" style="margin:0">
+            <label id="wlc-dec-lbl">System-1 Decision-модель (принятие решений империй):</label>
+            <select id="wlc-decision-mode">
+              <option value="local">⚡ Локальный Decision (0 ₽, 0.2мс — экономит токены)</option>
+              <option value="hybrid" selected>🔀 Гибрид: локально + облако на войны/кризисы (-80%)</option>
+              <option value="gemini-decision-1">🧠 Полный Cloud Decision на каждый цикл</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;margin-top:7px;flex-wrap:wrap">
+          <input id="wlc-api-key" type="password" placeholder="Вставьте API ключ (хранится ТОЛЬКО в localStorage браузера)..." style="flex:1;min-width:220px;background:#0b0e17;border:1px solid var(--border);border-radius:5px;color:var(--text);padding:6px 8px;font-size:11px" />
+          <button id="wlc-btn-or-oauth" type="button" class="btn-ai" style="padding:6px 10px;font-size:11px">🌐 Войти через OpenRouter (1 клик)</button>
+        </div>
+      </div>
+
+      <div id="wlc-local-box" class="welcome-cloud-box">
+        <div id="wlc-local-hint" style="font-size:10.5px;color:#cfe2ff;line-height:1.4">
+          Для локального ПК: запустите <code>python server/world_bridge.py</code> или Ollama/LM Studio, затем выберите модели в <b>🔌 AI Hub</b>.
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+        <button id="wlc-open-full-ai" type="button" class="btn-pill" style="padding:5px 10px;font-size:11px">🔌 Расширенный AI Hub</button>
+        <button id="wlc-start-btn" type="button" class="btn-launch-big">▶ Запустить Планету</button>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL 1: World Setting Selector / Create Any Custom World -->
