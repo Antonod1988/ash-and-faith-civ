@@ -30,7 +30,7 @@
   let hoverTile = null;
   let lastView = { ox: 0, oy: 0, scale: 1, minimap: { mx: 0, my: 0, mw: 1, mh: 1 } };
   let paused = false;
-  let speed = 1;
+  let speed = 0.25; // Always start calm & unhurried (×0.25); player can speed up anytime!
   let autoCam = false;
   let autoCamTimer = 0;
   let autoTarget = { x: BUF_W * 0.52, y: BUF_H * 0.34, z: 2.4 };
@@ -1096,9 +1096,8 @@
       try {
         const qp = new URLSearchParams(window.location.search || '');
         const qs = qp.get('speed');
-        const savedSpd = localStorage.getItem('ash_faith_v8_speed');
         if (qs && Number(qs) > 0) applySpeed(qs);
-        else if (savedSpd && Number(savedSpd) > 0) applySpeed(savedSpd);
+        else applySpeed(0.25); // Always start slow (×0.25) on launch!
       } catch (_) {}
       speedSel.onchange = () => applySpeed(speedSel.value);
     }

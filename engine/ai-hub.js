@@ -144,6 +144,91 @@ Only include fields relevant to the request! Always keep spriteGrid 4-10 rows x 
   function buildOfflineDirectorPlan(prompt, world) {
     const s = (prompt || '').toLowerCase();
 
+    if (/(alien|ufo|martian|saucer|инопланет|пришел|марсиан|нло|тарелк)/.test(s)) {
+      const en = CE.isEn && CE.isEn();
+      return {
+        title: en ? '🛸 ALIEN UFO INVASION!' : '🛸 ВТОРЖЕНИЕ ИНОПЛАНЕТЯН!',
+        chronicle: en
+          ? '🛸 [AI Master] Martian Flying Saucers descended over Earth with glowing green plasma tractor beams — live JS mechanic compiled!'
+          : '🛸 [ИИ-Мастер] Летающие тарелки инопланетян спустились с неба с зелёными плазменными лучами — запущена живая JS-механика!',
+        new_vehicles: [{
+          id: 'ai_alien_ufo',
+          name: en ? 'Alien Flying Saucer' : 'Летающая Тарелка НЛО',
+          domain: 'air',
+          speed: 21,
+          flying: true,
+          combat: true,
+          cargo: 30,
+          hp: 340,
+          dmg: 38,
+          behaviors: [{ type: 'bombard', range: 28, dmg: 38 }, { type: 'sonar_scan', radius: 80 }],
+          palette: { G: '#68ff4d', C: '#80f8ff', S: '#b8c8dc', D: '#38465c', L: '#d4ff6e' },
+          spriteGrid: [
+            '....CC....',
+            '...CCCC...',
+            '.SSSSSSSS.',
+            'SGSLSGSGLS',
+            '..DDDDDD..',
+          ],
+        }],
+        new_js_mechanics: [{
+          id: 'alien_ufo_invasion_js',
+          name: en ? 'Alien UFO Invasion' : 'Вторжение НЛО',
+          icon: '🛸',
+          desc: en ? 'Martian flying saucers patrol cities with neon-green plasma tractor beams!' : 'Летающие тарелки патрулируют города с зелёными плазменными лучами!',
+          tickEvery: 0.2,
+          code: `({
+            onInit(api) {
+              const cities = api.getCities();
+              api.state.saucers = [];
+              for (let i = 0; i < Math.min(6, Math.max(3, cities.length)); i++) {
+                const c = cities[i % Math.max(1, cities.length)] || { tx: 1500, ty: 600 };
+                api.state.saucers.push({
+                  x: c.tx + (i - 2) * 14, y: c.ty - 10 + (i % 3) * 8,
+                  cx: c.tx, cy: c.ty, ang: i * 1.1, r: 10 + (i % 3) * 6,
+                  beam: 0.7, cityId: c.id
+                });
+              }
+              api.actions.setBadge('ufo', '🛸', ${en ? "'UFO FLEET'" : "'ФЛОТ НЛО'"}, api.state.saucers.length + ${en ? "' saucers · ACK ACK!'" : "' тарелок'"}, '#7CFF4F');
+            },
+            onTick(api, dt) {
+              const list = api.state.saucers || [];
+              for (let i = 0; i < list.length; i++) {
+                const u = list[i];
+                u.ang += dt * 1.4;
+                u.x = u.cx + Math.cos(u.ang) * u.r;
+                u.y = u.cy + Math.sin(u.ang) * (u.r * 0.65);
+                u.beam = 0.45 + 0.55 * Math.abs(Math.sin(api.world.time * 3.5 + i));
+                if (Math.random() < dt * 0.35) {
+                  api.actions.spawnFx(u.x, u.y + 4, '#7CFF4F');
+                }
+              }
+            },
+            onRender(api, draw) {
+              const list = api.state.saucers || [];
+              for (let i = 0; i < list.length; i++) {
+                const u = list[i];
+                // Glowing neon-green tractor / plasma beam cone!
+                draw.circle(u.x, u.y + 5, 5 + u.beam * 3, 'rgba(110, 255, 70, 0.22)', '#7CFF4F', 1.6);
+                draw.line(u.x, u.y - 3, u.x - 3, u.y + 5, 'rgba(124, 255, 79, 0.75)', 2.4);
+                draw.line(u.x, u.y - 3, u.x + 3, u.y + 5, 'rgba(124, 255, 79, 0.75)', 2.4);
+                // Metallic flying saucer disc + glowing cyan dome!
+                draw.circle(u.x, u.y - 3, 4.4, '#b8c8dc', '#0b0e14', 1.8);
+                draw.circle(u.x, u.y - 4.4, 2.2, '#7ce8ff', '#ffffff', 1.0);
+                draw.text(u.x, u.y - 10, '🛸 UFO', '#7CFF4F', 10);
+              }
+            }
+          })`,
+        }],
+        mirofish_meme: {
+          text: en ? 'FLYING SAUCERS OVER THE CAPITAL! ACK ACK ACK!' : 'ЛЕТАЮЩИЕ ТАРЕЛКИ НАД СТОЛИЦЕЙ!',
+          kind: 'cult',
+          city_id: 0,
+        },
+        world_rules: { active_law_label: en ? '🛸 ALIEN INVASION ACTIVE!' : '🛸 ВТОРЖЕНИЕ НЛО!' },
+      };
+    }
+
     if (/(бирж|рынок|котировк|инфляц|валют|stock|market)/.test(s)) {
       return {
         title: 'JS-Механика: Мировая Биржа Ресурсов',
