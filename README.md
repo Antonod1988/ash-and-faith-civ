@@ -26,20 +26,27 @@ A living planetary civilization sandbox combining **3D WebGL2 Globe + 2D Mega-Ma
 
 ## 🚀 Quick Start
 
-### Option 1: Play Online (Instant)
+### Option 1: Play Online (Instant · Zero Install)
 Open **[https://antonod1988.github.io/ash-and-faith-civ/](https://antonod1988.github.io/ash-and-faith-civ/)** in any modern browser.
-- Works **100% offline/client-side** with the built-in local AI engine (zero API keys required).
-- Click **`🔌 AI Hub`** to connect your own OpenRouter (1-click OAuth), OpenAI, or compatible key (stored strictly in browser `localStorage`).
+- **⚡ Instant Offline AI (`$0`)**: Works 100% client-side out of the box with zero keys.
+- **🟢 1-Click Free GPT / ChatGPT (0 API Keys)**: Select **Cloud AI in Browser** → click **`🟢 Sign in for Free GPT / ChatGPT (0 Keys)`** (powered by Puter.js — runs `gpt-4o-mini`, `gpt-4o`, `gpt-5-nano`, `claude-sonnet-4`, `gemini-2.5-flash` directly in browser).
+- **🌐 OpenRouter (1-Click OAuth) / BYOK**: Sign in with OpenRouter in 1 click, or paste your own Google Gemini / OpenAI / DeepSeek API key (stored strictly in browser `localStorage`).
 
-### Option 2: Run Locally + AI & MCP Bridge
+### Option 2: Run Locally + Sign in with ChatGPT Plus/Pro, Ollama, Gemini & MCP
 ```bash
 git clone https://github.com/Antonod1988/ash-and-faith-civ.git
 cd ash-and-faith-civ
+
+# Optional: Sign in with your ChatGPT Plus / Pro subscription (Codex OAuth, no API billing):
+npm i -g @openai/codex && codex login
+
+# Start the zero-dependency local bridge:
 python server/world_bridge.py --port 8765
 ```
-Then open `http://127.0.0.1:8765/` in your browser.  
+Then open `http://127.0.0.1:8765/` → click **`🔌 AI Hub`** → **`🔑 Local ChatGPT / Codex Login (Bridge)`** (or discover local **Ollama / LM Studio** models in 1 click).  
 The optional local bridge (`server/world_bridge.py`) adds:
-- CORS proxy for **Qwen 4 Max (DashScope / Token Plan)**, **Google Gemini**, and **Anthropic Claude** (reads keys from local `.env`, never committed to git).
+- **ChatGPT Plus / Pro OAuth (`codex login`)**: automatically uses your local `~/.codex/auth.json` session via `chatgpt.com/backend-api/codex/responses` (tokens never leave your machine).
+- CORS proxy for **Qwen 4 Max (DashScope / Token Plan)**, **Google Gemini (`gemini-decision-1`)**, and **Anthropic Claude** (reads keys from local `.env`, never committed to git).
 - Server-side anti-overspend cooldown guard & live token telemetry (`/stats`).
 - REST & **MCP (`--mcp`)** endpoints so external AI agents can observe and mutate the live world.
 

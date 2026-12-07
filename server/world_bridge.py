@@ -387,8 +387,26 @@ def eval_director(payload: dict, system_prompt_override: str = None) -> dict:
         txt = "".join(c.get("text", "") for c in raw.get("content", []) if c.get("type") == "text")
         return {"backend": f"claude:{mdl}", "plan": extract_json(txt)}
 
+    # 2b. Local ChatGPT Plus/Pro OAuth (Codex CLI ~/.codex/auth.json -> chatgpt.com/backend-api/codex/responses)
+    if provider == "chatgpt_codex":
+        auth = _load_local_codex_auth()
+        if auth["mode"] == "oauth" and auth["token"]:
+            mdl = model or "gpt-5.1-codex-mini"
+            if mdl == "gpt-4o-mini":
+                mdl = "gpt-5.1-codex-mini"
+            t0 = time.time()
+            txt = _call_chatgpt_codex_responses(auth["token"], auth.get("account_id", ""), mdl, sys_prompt, user_msg)
+            bucket = "council" if system_prompt_override is not None else "director"
+            record_usage(bucket, f"chatgpt_codex:{mdl}", len(user_msg) // 4, len(txt) // 4, (time.time() - t0) * 1000)
+            return {"backend": f"chatgpt:{mdl}", "plan": extract_json(txt)}
+        key = auth["token"] or api_key or os.environ.get("OPENAI_API_KEY", "").strip()
+        if not key:
+            raise RuntimeError("Run `codex login` (ChatGPT Plus/Pro) or set OPENAI_API_KEY")
+        url = "https://api.openai.com/v1/chat/completions"
+        mdl = model or "gpt-4o-mini"
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
     # 3. Alibaba Qwen (Token Plan / DashScope Intl / CN) + OpenRouter + OpenAI + Ollama + LM Studio + Custom OpenAI-Compatible!
-    if provider == "qwen":
+    elif provider == "qwen":
         key = (
             api_key
             or os.environ.get("QWEN_TOKEN_PLAN_API_KEY", "").strip()
@@ -415,13 +433,6 @@ def eval_director(payload: dict, system_prompt_override: str = None) -> dict:
         url = base_url or "http://127.0.0.1:1234/v1/chat/completions"
         mdl = model or "local-model"
         headers = {"Content-Type": "application/json"}
-    elif provider == "chatgpt_codex":
-        key = _load_local_codex_key() or api_key or os.environ.get("OPENAI_API_KEY", "").strip()
-        if not key:
-            raise RuntimeError("Run `codex login` (ChatGPT Plus/Pro) or set OPENAI_API_KEY")
-        url = "https://api.openai.com/v1/chat/completions"
-        mdl = model or "gpt-4o-mini"
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
     elif provider == "openrouter":
         key = api_key or os.environ.get("OPENROUTER_API_KEY", "").strip()
         if not key:
@@ -465,20 +476,68 @@ def eval_director(payload: dict, system_prompt_override: str = None) -> dict:
     return {"backend": f"{provider}:{mdl}", "plan": extract_json(txt), "usage": {"in": in_t, "out": out_t}}
 
 
-def _load_local_codex_key() -> str:
-    """Safely read local Codex CLI / OpenAI token if user signed in via `codex login` (never printed/logged)."""
+def _load_local_codex_auth() -> dict:
+    """Safely read local Codex CLI / ChatGPT Plus/Pro auth from ~/.codex/auth.json (never printed/logged)."""
     try:
         auth_path = Path.home() / ".codex" / "auth.json"
         if not auth_path.is_file():
-            return ""
+            return {"mode": "none", "token": "", "account_id": ""}
         data = json.loads(auth_path.read_text(encoding="utf-8", errors="ignore"))
+        toks = data.get("tokens") or {}
+        acc_tok = (toks.get("access_token") or "").strip()
+        if acc_tok:
+            return {"mode": "oauth", "token": acc_tok, "account_id": (toks.get("account_id") or "").strip()}
         k = (data.get("OPENAI_API_KEY") or "").strip()
         if k:
-            return k
-        toks = data.get("tokens") or {}
-        return (toks.get("access_token") or "").strip()
+            return {"mode": "api_key", "token": k, "account_id": ""}
+        return {"mode": "none", "token": "", "account_id": ""}
     except Exception:
-        return ""
+        return {"mode": "none", "token": "", "account_id": ""}
+
+
+def _call_chatgpt_codex_responses(access_token: str, account_id: str, model: str, sys_prompt: str, user_msg: str) -> str:
+    """Call ChatGPT Plus/Pro Codex Responses backend with user's local OAuth session."""
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+        "Authorization": f"Bearer {access_token}",
+        "originator": "codex_cli_rs",
+    }
+    if account_id:
+        headers["chatgpt-account-id"] = account_id
+    body = json.dumps({
+        "model": model,
+        "instructions": sys_prompt,
+        "input": [{"role": "user", "content": [{"type": "input_text", "text": user_msg}]}],
+        "store": False,
+        "stream": True,
+    }, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        "https://chatgpt.com/backend-api/codex/responses",
+        data=body,
+        headers=headers,
+        method="POST",
+    )
+    chunks = []
+    final_text = ""
+    with urllib.request.urlopen(req, timeout=60) as r:
+        for raw_line in r:
+            line = raw_line.decode("utf-8", errors="ignore").strip()
+            if not line.startswith("data:"):
+                continue
+            payload = line[5:].strip()
+            if not payload or payload == "[DONE]":
+                continue
+            try:
+                ev = json.loads(payload)
+            except Exception:
+                continue
+            etype = ev.get("type", "")
+            if etype == "response.output_text.delta" and ev.get("delta"):
+                chunks.append(ev["delta"])
+            elif etype == "response.output_text.done" and ev.get("text"):
+                final_text = ev["text"]
+    return final_text or "".join(chunks)
 
 
 def discover_local_models() -> list:
@@ -561,9 +620,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 },
             })
         elif path == "/local/chatgpt-auth":
+            auth = _load_local_codex_auth()
+            has_env = bool(os.environ.get("OPENAI_API_KEY"))
             self._send_json(200, {
-                "logged_in": bool(_load_local_codex_key() or os.environ.get("OPENAI_API_KEY")),
-                "default_model": "gpt-4o-mini",
+                "logged_in": bool(auth["token"] or has_env),
+                "auth_mode": auth["mode"] if auth["token"] else ("env_api_key" if has_env else "none"),
+                "default_model": "gpt-5.1-codex-mini" if auth["mode"] == "oauth" else "gpt-4o-mini",
             })
         elif path == "/local/models":
             self._send_json(200, {"models": discover_local_models()})
